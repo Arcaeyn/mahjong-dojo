@@ -1,5 +1,5 @@
 import { UNITS, ALL_LESSONS, YAKU_GUIDE } from './lessons.js';
-import { renderStep, SELF_DRIVEN, h } from './steps.js';
+import { renderStep, SELF_DRIVEN, h, autoFit } from './steps.js';
 import { tileEl, tileRow, parseFlat, settings as tileSettings, clearTileCache } from './tiles.js';
 import { sfx, setMuted, buzz, pop, confetti, sleep, countUp } from './fx.js';
 import { Game } from './game.js';
@@ -191,6 +191,7 @@ function runLesson(lesson, { trainer = null } = {}) {
   const btn = h('button', 'big-btn', 'Check');
   foot.append(fb, btn);
   scr.append(top, body, foot);
+  autoFit(body);
   setScreen(scr);
 
   const steps = trainer ? null : lesson.steps;

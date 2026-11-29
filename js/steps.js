@@ -518,3 +518,34 @@ export function renderStep(step, host, ctl) {
 }
 export const SELF_DRIVEN = new Set(['group', 'drill', 'game']);
 export { names };
+
+// Shrink any tile row that is wider than the space it has, so whole hands stay visible on narrow phones.
+export function fitRows(root) {
+  const bs = getComputedStyle(root);
+  const bodyW = root.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+  root.querySelectorAll('.tile-row:not(.wrap)').forEach(row => {
+    if (row.parentElement.closest('.tile-row:not(.wrap)')) return;
+    row.style.zoom = ''; row.classList.remove('tight');
+    let inset = 0, p = row.parentElement;
+    for (; p && p !== root; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      inset += parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    }
+    const ps = getComputedStyle(row.parentElement);
+    const parentW = row.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+    const avail = Math.min(bodyW - inset, parentW);
+    const measure = () => { const w = row.style.width; row.style.width = 'max-content'; const n = row.getBoundingClientRect().width; row.style.width = w; return n; };
+    let natural = measure();
+    if (natural > avail + 0.5 && row.querySelector('.tile-group')) { row.classList.add('tight'); natural = measure(); }
+    if (natural > avail + 0.5) row.style.zoom = String(Math.floor((avail / natural) * 1000) / 1000);
+  });
+}
+
+// Keep rows fitted as the step re-renders (drills, sorting) or the screen resizes.
+export function autoFit(root) {
+  let queued = false;
+  const run = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; fitRows(root); }, 0); };
+  new MutationObserver(muts => { if (muts.some(m => m.type === 'childList')) run(); }).observe(root, { childList: true, subtree: true });
+  new ResizeObserver(run).observe(root);
+  run();
+}
