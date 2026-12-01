@@ -1,20 +1,30 @@
 // Tile model + SVG art.
 // Types 0-33: 0-8 man (characters), 9-17 pin (dots), 18-26 sou (bamboo),
-// 27-30 winds E S W N, 31-33 dragons white green red.
+// 27-30 winds E S W N, 31-33 dragons white green red, 34 Flower, 35 Joker (American).
 
 export const HONOR_CHARS = ['東', '南', '西', '北', '白', '發', '中'];
 export const HONOR_NAMES = ['East Wind', 'South Wind', 'West Wind', 'North Wind', 'White Dragon', 'Green Dragon', 'Red Dragon'];
 const MAN_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const SUIT_NAMES = ['Characters', 'Dots', 'Bamboo'];
 
+export const FLOWER = 34, JOKER = 35;
 export function tileName(t) {
   if (t < 27) return `${(t % 9) + 1} ${SUIT_NAMES[Math.floor(t / 9)]}`;
+  if (t === 34) return 'Flower';
+  if (t === 35) return 'Joker';
   return HONOR_NAMES[t - 27];
+}
+/** American Mah Jongg names: "3 Bam", "5 Crak", "Soap", "Flower", "Joker". */
+export function americanName(t) {
+  if (t < 27) return `${(t % 9) + 1} ${['Crak', 'Dot', 'Bam'][Math.floor(t / 9)]}`;
+  return ['East', 'South', 'West', 'North', 'Soap', 'Green Dragon', 'Red Dragon', 'Flower', 'Joker'][t - 27];
 }
 export function shortName(t) {
   if (t < 27) return `${(t % 9) + 1}${'mps'[Math.floor(t / 9)]}`;
-  return ['E', 'S', 'W', 'N', 'Wh', 'Gr', 'Rd'][t - 27];
+  return ['E', 'S', 'W', 'N', 'Wh', 'Gr', 'Rd', 'F', 'J'][t - 27];
 }
+/** Notation that keeps tile order: [1, 31, 1, 5] -> "2m5z2m6m". */
+export const seqNotation = types => types.map(t => t < 27 ? `${t % 9 + 1}${'mps'[Math.floor(t / 9)]}` : `${t - 26}z`).join('');
 
 // "123m 0p 11z" -> [[{t,red},...], ...] (space separated groups). 0 = red five.
 export function parse(str) {
@@ -104,7 +114,30 @@ function bird() {
   </g>`;
 }
 
+function flower() {
+  let p = '';
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2 * Math.PI / 5 - Math.PI / 2;
+    p += `<circle cx="${(30 + Math.cos(a) * 9).toFixed(2)}" cy="${(28 + Math.sin(a) * 9).toFixed(2)}" r="7" fill="#e0577a"/>`;
+  }
+  return `<path d="M30 40 Q34 54 28 66" stroke="${GREEN}" stroke-width="2.4" fill="none"/>` +
+    `<path d="M31 56 Q40 58 44 50 Q36 48 31 56 Z" fill="${GREEN}"/>` + p +
+    `<circle cx="30" cy="28" r="6" fill="#f2b632"/><circle cx="30" cy="28" r="2.5" fill="#d98a12"/>`;
+}
+function joker() {
+  let pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 === 0 ? 15 : 6.5;
+    pts.push(`${(30 + Math.cos(a) * r).toFixed(2)},${(27 + Math.sin(a) * r).toFixed(2)}`);
+  }
+  return `<polygon points="${pts.join(' ')}" fill="${RED}"/>` +
+    `<text x="30" y="58.5" font-family="ui-rounded,'Nunito',system-ui,sans-serif" font-size="13.5" font-weight="900" text-anchor="middle" fill="${BLUE}">JOKER</text>` +
+    `<line x1="14" y1="62" x2="46" y2="62" stroke="${GREEN}" stroke-width="2"/>`;
+}
+
 function inner(t, red) {
+  if (t === 34) return flower();
+  if (t === 35) return joker();
   if (t < 9) {
     const n = t + 1;
     return `<text x="30" y="31" font-family="${CJK}" font-size="25" font-weight="700" text-anchor="middle" fill="${red ? RED : INK}">${MAN_CHARS[n - 1]}</text>` +
@@ -134,23 +167,27 @@ function label(t) {
   if (t < 27) s = String((t % 9) + 1);
   else if (t < 31) s = 'ESWN'[t - 27];
   else return '';
-  return `<text x="5" y="12" font-family="-apple-system,system-ui,sans-serif" font-size="11" font-weight="800" fill="#8a8170">${s}</text>`;
+  return `<text x="4.5" y="11.5" font-family="ui-rounded,'Nunito',system-ui,sans-serif" font-size="10.5" font-weight="800" fill="#8a8170">${s}</text>`;
 }
 
 const cache = new Map();
-export const settings = { labels: true };
+export const settings = { labels: true, american: false };
 
-export function tileSVG(t, red = false, back = false) {
-  const key = back ? 'back' : `${t}|${red ? 1 : 0}|${settings.labels ? 1 : 0}`;
+export function tileSVG(t, red = false, back = false, noLabel = false) {
+  const lab = settings.labels && !noLabel && t < 31;
+  const key = back ? 'back' : `${t}|${red ? 1 : 0}|${lab ? 1 : 0}`;
   if (cache.has(key)) return cache.get(key);
   let body;
   if (back) {
-    body = `<rect x="0" y="0" width="60" height="74" rx="8" fill="#1f8a70"/>` +
-      `<rect x="4" y="4" width="52" height="66" rx="6" fill="none" stroke="#4fb497" stroke-width="1.5"/>`;
+    body = `<defs><linearGradient id="tb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26a07f"/><stop offset="1" stop-color="#1a8268"/></linearGradient></defs>` +
+      `<rect x="0" y="0" width="60" height="74" rx="8" fill="url(#tb)"/>` +
+      `<rect x="4" y="4" width="52" height="66" rx="6" fill="none" stroke="#5cc3a5" stroke-width="1.5"/>`;
   } else {
+    const art = inner(t, red);
     body = `<rect x="0" y="0" width="60" height="74" rx="8" fill="${IVORY}"/>` +
       `<rect x="1.5" y="1.5" width="57" height="71" rx="7" fill="none" stroke="#efe5cf" stroke-width="1.5"/>` +
-      inner(t, red) + (red ? `<circle cx="53" cy="8" r="3" fill="${RED}"/>` : '') + (settings.labels ? label(t) : '');
+      (lab ? `<g transform="translate(5 7.5) scale(.85)">${art}</g>` : art) +
+      (red ? `<circle cx="53" cy="8" r="3" fill="${RED}"/>` : '') + (lab ? label(t) : '');
   }
   const svg = `<svg viewBox="0 0 60 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
     `<rect x="0" y="5" width="60" height="75" rx="8" fill="#127a60"/>` +
@@ -164,10 +201,10 @@ export function clearTileCache() { cache.clear(); }
 export function tileEl(t, opts = {}) {
   const el = document.createElement('div');
   el.className = 'tile' + (opts.side ? ' side' : '') + (opts.size ? ' ' + opts.size : '') + (opts.cls ? ' ' + opts.cls : '');
-  el.innerHTML = tileSVG(t, !!opts.red, !!opts.back);
+  el.innerHTML = tileSVG(t, !!opts.red, !!opts.back, !!opts.noLabel);
   el.dataset.t = t;
   el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', opts.back ? 'hidden tile' : tileName(t) + (opts.red ? ' (red five)' : ''));
+  el.setAttribute('aria-label', opts.back ? 'face-down tile' : (settings.american ? americanName(t) : tileName(t)) + (opts.red ? ' (red five)' : ''));
   return el;
 }
 
@@ -178,7 +215,7 @@ export function tileRow(notation, opts = {}) {
   for (const g of parse(notation)) {
     const grp = document.createElement('div');
     grp.className = 'tile-group';
-    for (const x of g) grp.appendChild(tileEl(x.t, { red: x.red, size: opts.size }));
+    for (const x of g) grp.appendChild(tileEl(x.t, { red: x.red, size: opts.size, noLabel: opts.noLabel }));
     row.appendChild(grp);
   }
   return row;

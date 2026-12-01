@@ -1,15 +1,19 @@
 // Lesson step renderers. Each returns { check() -> {ok, msg} } for checkable steps,
 // or null for info steps. Self-driven steps call ctl.finish(result).
-import { tileEl, tileRow, parse, parseFlat, tileName, shortName } from './tiles.js';
+import { tileEl, tileRow, parse, parseFlat, tileName, shortName, americanName, seqNotation } from './tiles.js';
 import * as E from './engine.js';
-import { sfx, buzz, pop, shake, sleep, confetti } from './fx.js';
-
-export const h = (tag, cls, html) => {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (html != null) el.innerHTML = html;
-  return el;
-};
+import { sfx, buzz, pop, shake, sleep, confetti, haptic } from './fx.js';
+import { h } from './dom.js';
+import { icon } from './icons.js';
+import { mascotEl } from './mascot.js';
+import { inlineHand, cardLineEl, PRACTICE_CARD, handTiles, hasSingles, jokerableSlots, randomSuits } from './card.js';
+import { setupArt } from './art.js';
+export { h };
+// The lesson runner sets this so quizzes name tiles in the current variant's terms.
+export const stepEnv = { variant: 'american' };
+const tname = t => stepEnv.variant === 'american' ? americanName(t) : tileName(t);
+const shuffled = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
 const names = ts => ts.map(shortName).join(' ');
 
 function header(s, host) {
@@ -28,11 +32,11 @@ function tilesFromSpec(spec) {
 }
 
 // Simple selectable tile strip. items: [{t, red}]
-function strip(items, { size = 'md', multi = false, max = 99, onChange, cls = '' } = {}) {
+function strip(items, { size = 'md', multi = false, max = 99, onChange, cls = '', noLabel = false } = {}) {
   const row = h('div', 'tile-row pickable ' + cls);
   const sel = new Set();
   const els = items.map((x, i) => {
-    const el = tileEl(x.t, { red: x.red, size });
+    const el = tileEl(x.t, { red: x.red, size, noLabel });
     el.tabIndex = 0;
     el.addEventListener('click', () => {
       if (row.classList.contains('locked')) return;
@@ -56,6 +60,8 @@ const R = {};
 R.info = (s, host) => {
   header(s, host);
   const stage = h('div', 'stage');
+  if (s.art) stage.append(setupArt(s.art));
+  if (s.card) s.card.forEach((c, i) => { const el = cardLineEl(inlineHand(c)); stage.append(el); pop(el, i * 80); });
   if (s.rows) for (const r of s.rows) {
     const line = h('div', 'row-labeled');
     if (r.label) line.append(h('div', 'row-label', r.label));
@@ -86,12 +92,14 @@ R.info = (s, host) => {
   }
   if (s.bullets) {
     const ul = h('div', 'bullets');
-    s.bullets.forEach((b, i) => { const li = h('div', 'bullet', b); ul.append(li); pop(li, 120 + i * 90); });
+    s.bullets.forEach((b, i) => { const li = h('div', 'bullet', `<span class="bn">${i + 1}</span><span>${b}</span>`); ul.append(li); pop(li, 120 + i * 90); });
     stage.append(ul);
   }
-  if (s.note) stage.append(h('div', 'note', s.note));
+  if (s.note) { const n = h('div', 'note', `${icon('lightbulb', 18)}<span>${s.note}</span>`); stage.append(n); pop(n, 350); }
+  if (!s.rows && !s.tiles && !s.flow && !s.table && !s.bullets && !s.card && !s.art) { const m = mascotEl('happy', 120); m.classList.add('info-pip'); stage.append(m); pop(m, 100); }
   host.append(stage);
   dealIn(stage);
+  sfx.tick();
   return null;
 };
 
@@ -119,8 +127,13 @@ R.pick = (s, host, ctl) => {
 R.choice = (s, host, ctl) => {
   header(s, host);
   const stage = h('div', 'stage');
+  if (s.card) stage.append(cardLineEl(inlineHand(s.card)));
   if (s.tiles) stage.append(tileRow(s.tiles, { size: s.size || 'md' }));
-  if (s.context) stage.append(h('div', 'context', s.context));
+  if (s.context) {
+    const c = h('div', 'context-row');
+    c.append(mascotEl('think', 52), h('div', 'bubble tail-left context', s.context));
+    stage.append(c); pop(c, 50);
+  }
   const opts = h('div', 'options' + (s.options.some(o => o.tiles) ? ' tile-options' : ''));
   let chosen = -1;
   const btns = s.options.map((o, i) => {
@@ -179,7 +192,7 @@ R.group = (s, host, ctl) => {
   const slotEls = [];
   for (let i = 0; i < 5; i++) { const sl = h('div', 'slot' + (i === 4 ? ' pair' : ''), `<span>${i === 4 ? 'pair' : 'set'}</span>`); slots.append(sl); slotEls.push(sl); }
   const pool = h('div', 'tile-row pickable wrap');
-  const resetBtn = h('button', 'ghost-btn', '↺ Reset');
+  const resetBtn = h('button', 'chunky ghost small', `${icon('refresh', 16)} Reset`);
   stage.append(slots, pool, resetBtn);
   host.append(stage);
   let used, sel, setCount, els;
@@ -243,7 +256,7 @@ function handStrip(types, opts) {
 
 R.discard = (s, host, ctl) => {
   header(s, host);
-  const types = s.random ? E.randomHand(3, 1) : tilesFromSpec(s.tiles).map(x => x.t).sort((a, b) => a - b);
+  const types = !s.tiles ? E.randomHand(3, 1) : tilesFromSpec(s.tiles).map(x => x.t).sort((a, b) => a - b);
   const stage = h('div', 'stage');
   const sh = E.shanten(E.counts(types));
   stage.append(h('div', 'meter-line', sh <= 0 ? 'Ready after the right discard' : `${sh} away from ready`));
@@ -283,7 +296,7 @@ export const toNotation = ts => ts.map(shortNameToNotation).join('');
 
 R.waits = (s, host, ctl) => {
   header(s, host);
-  const types = s.random ? E.randomTenpai() : tilesFromSpec(s.tiles).map(x => x.t);
+  const types = !s.tiles ? E.randomTenpai() : tilesFromSpec(s.tiles).map(x => x.t);
   const stage = h('div', 'stage');
   stage.append(tileRow(toNotation(types), { size: 'hand', cls: 'hand-strip' }));
   stage.append(h('div', 'picker-label', 'Tap every tile that wins'));
@@ -387,11 +400,12 @@ R.drill = (s, host, ctl) => {
     const top = h('div', 'drill-top'); top.append(meter, counter);
     const handRow = h('div', 'tile-row hand-row');
     const btns = h('div', 'drill-btns');
-    const hintBtn = h('button', 'ghost-btn', '💡 Hint');
-    const tsumoBtn = h('button', 'action-btn win hidden', 'Tsumo!');
+    const hintBtn = h('button', 'chunky ghost small', `${icon('lightbulb', 16)} Hint`);
+    const tsumoBtn = h('button', 'chunky danger small pulse hidden', 'Tsumo!');
     btns.append(hintBtn, tsumoBtn);
     const coach = h('div', 'coach-line', 'Tap a tile, then tap again to discard.');
-    stage.append(top, coach, handRow, btns);
+    const pond = h('div', 'pond');
+    stage.append(top, pond, coach, handRow, btns);
 
     const updateMeter = () => {
       const c = E.counts(hand);
@@ -449,6 +463,8 @@ R.drill = (s, host, ctl) => {
         render();
         const sh = updateMeter();
         coach.textContent = `Discarded ${tileName(t)}.`;
+        const pt = tileEl(t, { size: 'xs' }); pond.append(pt);
+        pt.animate([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,1,.4,1)' });
         if (s.goal === 'tenpai' && sh === 0) return succeed();
         setTimeout(draw, 240);
       }, 150);
@@ -465,7 +481,7 @@ R.drill = (s, host, ctl) => {
     const fail = () => {
       finished = true;
       coach.textContent = 'Out of draws. The wall can be cruel.';
-      const again = h('button', 'ghost-btn', '↺ Try again');
+      const again = h('button', 'chunky ghost small', `${icon('refresh', 16)} Try again`);
       again.addEventListener('click', () => { sfx.select(); run(); });
       btns.innerHTML = ''; btns.append(again);
       ctl.finish({ ok: null, msg: 'No worries: luck matters too. Try again or move on.' });
@@ -496,14 +512,17 @@ R.drill = (s, host, ctl) => {
 R.game = (s, host, ctl) => {
   header(s, host);
   const stage = h('div', 'stage');
-  const b = h('button', 'big-btn', '▶ Start the hand');
+  const b = h('button', 'chunky primary', `${icon('play', 18)} Start the hand`);
   b.addEventListener('click', async () => {
     sfx.select();
-    const res = await ctl.launchGame({ mode: 'single', coach: true });
-    ctl.finish({ ok: true, msg: res && res.msg ? res.msg : 'You played a full hand of Riichi!' });
-    b.textContent = '↺ Play again';
+    const am = stepEnv.variant === 'american';
+    const res = await ctl.launchGame(am ? { variant: 'american', hands: 1, coach: true } : { mode: 'single', coach: true });
+    ctl.finish({ ok: true, msg: res && res.msg ? res.msg : am ? 'You played a full hand of American Mah Jongg!' : 'You played a full hand of Riichi!' });
+    b.innerHTML = `${icon('refresh', 18)} Play again`;
   });
-  stage.append(h('div', 'game-promo', '🀄'), b);
+  const promo = h('div', 'game-promo');
+  [31, 33, 32].forEach((t, i) => promo.append(tileEl(t, { cls: 'gp' + i })));
+  stage.append(promo, b);
   if (s.bullets) {
     const ul = h('div', 'bullets');
     s.bullets.forEach(x => ul.append(h('div', 'bullet', x)));
@@ -513,17 +532,320 @@ R.game = (s, host, ctl) => {
   return null;
 };
 
+
+// ---------- tile reading (both variants) ----------
+
+function poolTypes(pool) {
+  let ts = { suits: [...Array(27).keys()], honors: [27, 28, 29, 30, 31, 32, 33], specials: [31, 32, 33, 34, 35], all: [...Array(34).keys()] }[pool] || [];
+  if (stepEnv.variant === 'american' && (pool === 'all' || pool === 'specials')) ts = ts.concat([34, 35]);
+  if (stepEnv.variant === 'riichi') ts = ts.filter(t => t < 34);
+  return [...new Set(ts)].sort((a, b) => a - b);
+}
+function distractors(t, pool, count) {
+  let similar = [];
+  if (t < 27) {
+    const n = t % 9, su = Math.floor(t / 9);
+    similar = [0, 1, 2].filter(x => x !== su).map(x => x * 9 + n).concat([n - 1, n + 1, n + 2].filter(x => x >= 0 && x < 9).map(x => su * 9 + x));
+  } else for (let x = 27; x < 36; x++) if (x !== t) similar.push(x);
+  const out = [];
+  for (const x of shuffled(similar)) if (pool.includes(x) && x !== t && !out.includes(x) && out.length < count) out.push(x);
+  for (const x of shuffled(pool)) if (x !== t && !out.includes(x) && out.length < count) out.push(x);
+  return out;
+}
+function hintFor(t) {
+  if (t < 9) return stepEnv.variant === 'american' ? 'Craks have the red 萬 underneath; the top character is the number.' : 'Characters have the red 萬 underneath; the top character is the number.';
+  if (t < 18) return 'Dots: count the circles.';
+  if (t === 18) return stepEnv.variant === 'american' ? 'The bird is always 1 Bam.' : 'The bird is always 1 Bamboo.';
+  if (t < 27) return stepEnv.variant === 'american' ? 'Bams: count the sticks.' : 'Bamboo: count the sticks.';
+  if (t < 31) return 'Winds show the compass letter in the corner.';
+  if (t === 31) return stepEnv.variant === 'american' ? 'The blank frame is Soap, the White Dragon.' : 'The blank frame is the White Dragon.';
+  if (t === 32) return '發 in green: the Green Dragon.';
+  if (t === 33) return '中 in red: the Red Dragon.';
+  if (t === 34) return 'All Flowers count as the same tile.';
+  return 'Jokers have the star.';
+}
+
+function optionGrid(labels, ctl, { cols = 2 } = {}) {
+  const grid = h('div', 'options grid' + cols);
+  let chosen = -1;
+  const btns = labels.map((l, i) => {
+    const b = h('button', 'option', `<span class="opt-label">${l}</span>`);
+    b.addEventListener('click', () => {
+      if (grid.classList.contains('locked')) return;
+      btns.forEach(x => x.classList.remove('sel')); b.classList.add('sel'); chosen = i;
+      sfx.select(); haptic.tap(); ctl.ready(true);
+    });
+    grid.append(b); pop(b, 80 + i * 50);
+    return b;
+  });
+  return { grid, btns, get chosen() { return chosen; }, lock: () => grid.classList.add('locked') };
+}
+
+R.quiz = (s, host, ctl) => {
+  header(s, host);
+  const stage = h('div', 'stage');
+  const pool = poolTypes(s.pool);
+  const target = pickOne(pool);
+  const opts = shuffled(distractors(target, pool, 3).concat([target]));
+  const big = tileEl(target, { noLabel: true, cls: 'quiz-tile' });
+  stage.append(big); pop(big);
+  const g = optionGrid(opts.map(tname), ctl);
+  stage.append(g.grid);
+  host.append(stage);
+  return {
+    check() {
+      g.lock();
+      const ok = opts[g.chosen] === target;
+      g.btns[opts.indexOf(target)].classList.add('right');
+      if (!ok) g.btns[g.chosen].classList.add('wrong');
+      return { ok, msg: ok ? hintFor(target) : `That's the ${tname(target)}. ${hintFor(target)}` };
+    },
+  };
+};
+
+R.find = (s, host, ctl) => {
+  header(s, host);
+  const stage = h('div', 'stage');
+  const pool = poolTypes(s.pool);
+  const target = pickOne(pool);
+  const items = shuffled(distractors(target, pool, 5).concat([target]));
+  stage.append(h('div', 'find-pill', `<span>Tap the</span><b>${tname(target)}</b>`));
+  const st = strip(items.map(t => ({ t, red: false })), { size: 'find', noLabel: true, cls: 'wrap', onChange: sel => ctl.ready(sel.size === 1) });
+  stage.append(st.row);
+  host.append(stage);
+  dealIn(st.row);
+  return {
+    check() {
+      st.lock();
+      const i = [...st.sel][0];
+      const ok = items[i] === target;
+      items.forEach((t, k) => { if (t === target) st.els[k].classList.add('right'); });
+      if (!ok) st.els[i].classList.add('wrong');
+      return { ok, msg: ok ? `That's the ${tname(target)}.` : `You picked the ${tname(items[i])}. The ${tname(target)} is outlined.` };
+    },
+  };
+};
+
+// ---------- American ----------
+
+const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+const sameMultiset = (a, b) => a.length === b.length && a.slice().sort((x, y) => x - y).join() === b.slice().sort((x, y) => x - y).join();
+
+R.cardMatch = (s, host, ctl) => {
+  header(s, host);
+  const stage = h('div', 'stage');
+  const options = PRACTICE_CARD.filter(hd => hd.groups.some(g => g.suit != null));
+  const hand = pickOne(options);
+  const suits = randomSuits();
+  let gs = hand.groups.map(g => handTiles({ groups: [g] }, suits));
+  let matches = Math.random() < 0.5, why = '';
+  if (!matches) {
+    const numbered = gs.map((g, i) => g.some(t => t < 27) ? i : -1).filter(i => i >= 0);
+    if (numbered.length) {
+      const gi = pickOne(numbered), g = gs[gi];
+      if (Math.random() < 0.5) {
+        const first = g.find(t => t < 27);
+        const ns = pickOne([0, 1, 2].filter(x => x !== Math.floor(first / 9)));
+        gs[gi] = g.map(t => t < 27 ? ns * 9 + t % 9 : t);
+        why = `The ${americanName(gs[gi].find(t => t < 27))} group is in the wrong suit for its color.`;
+      } else {
+        gs[gi] = g.map(t => t < 27 ? (t % 9 === 8 ? t - 1 : t + 1) : t);
+        why = 'One group has the wrong number: check each group against the card.';
+      }
+      const flat = gs.flat();
+      if (PERMS.some(p => sameMultiset(flat, handTiles(hand, p)))) matches = true;
+    } else matches = true;
+  }
+  stage.append(cardLineEl(hand));
+  // Only 4 copies of each tile exist, so a quint is always shown with a Joker in it.
+  const shown = gs.map(g => g.length === 5 && new Set(g).size === 1 ? g.slice(0, 4).concat([35]) : g);
+  stage.append(tileRow(shown.map(seqNotation).join(' '), { size: 'cm' }));
+  const g = optionGrid(['Matches', "Doesn't match"], ctl);
+  stage.append(g.grid);
+  host.append(stage);
+  dealIn(stage);
+  return {
+    check() {
+      g.lock();
+      const pickedMatch = g.chosen === 0;
+      const ok = pickedMatch === matches;
+      g.btns[matches ? 0 : 1].classList.add('right');
+      if (!ok) g.btns[g.chosen].classList.add('wrong');
+      return { ok, msg: matches ? 'Every group fits: right counts, right numbers, and the colors map to different suits.' : why };
+    },
+  };
+};
+
+R.order = (s, host, ctl) => {
+  header(s, host);
+  const stage = h('div', 'stage order');
+  const doneList = h('div', 'order-done');
+  const label = h('div', 'picker-label', 'Tap what comes first');
+  const left = h('div', 'order-left');
+  stage.append(doneList, label, left);
+  host.append(stage);
+  let order = shuffled(s.items);
+  if (order.join('|') === s.items.join('|')) order.reverse();
+  let n = 0, mistakes = 0;
+  order.forEach((txt, i) => {
+    const b = h('button', 'option order-item', `<span class="opt-label">${txt}</span>`);
+    b.addEventListener('click', () => {
+      if (n >= s.items.length) return;
+      if (txt === s.items[n]) {
+        sfx.clack(); haptic.tap();
+        b.remove();
+        const row = h('div', 'order-row', `<span class="on">${n + 1}</span><span>${txt}</span>`);
+        doneList.append(row); pop(row);
+        n++;
+        label.textContent = 'What comes next?';
+        if (n === s.items.length) {
+          label.remove();
+          ctl.finish({ ok: true, msg: mistakes === 0 ? 'Perfect order.' : `Got it, with ${mistakes} slip${mistakes === 1 ? '' : 's'}. Worth one more read.` });
+        }
+      } else { mistakes++; sfx.bad(); haptic.error(); shake(b); }
+    });
+    left.append(b); pop(b, 80 + i * 50);
+  });
+  return null;
+};
+
+const NEED = { pair: 2, pung: 3, kong: 4, quint: 5 };
+R.amGroup = (s, host, ctl) => {
+  header(s, host);
+  const stage = h('div', 'stage');
+  let items, goal;
+  if (s.tiles && s.need) { items = tilesFromSpec(s.tiles); goal = s.need; }
+  else {
+    goal = pickOne(Object.keys(NEED));
+    const target = Math.floor(Math.random() * 27);
+    const naturals = { pair: 2, pung: 1 + Math.floor(Math.random() * 2), kong: 2 + Math.floor(Math.random() * 2), quint: 3 + Math.floor(Math.random() * 2) }[goal];
+    const jokers = goal === 'pair' ? 1 : NEED[goal] - naturals;
+    const pool = Array(naturals).fill(target).concat(Array(jokers).fill(35));
+    const n = target % 9, su = Math.floor(target / 9);
+    pool.push(su * 9 + (n === 8 ? n - 1 : n + 1), ((su + 1) % 3) * 9 + n, pickOne([27, 28, 29, 30, 31, 32, 33, 34]));
+    items = shuffled(pool).map(t => ({ t, red: false }));
+    stage.append(h('div', 'find-pill', `<span>Make a ${goal}:</span><b>${NEED[goal]} tiles</b>`));
+  }
+  const count = NEED[goal];
+  const slots = h('div', 'slots-row');
+  const slotEls = [];
+  for (let i = 0; i < count; i++) { const sl = h('div', 'tslot'); slots.append(sl); slotEls.push(sl); }
+  const pool = h('div', 'tile-row pickable wrap');
+  const clear = h('button', 'chunky ghost small hidden', `${icon('undo', 16)} Clear`);
+  stage.append(slots, pool, clear);
+  host.append(stage);
+  let sel = [], locked = false;
+  const els = items.map((x, i) => {
+    const el = tileEl(x.t, { red: x.red, size: 'md' });
+    el.addEventListener('click', () => {
+      if (locked || sel.includes(i) || sel.length >= count) return;
+      sfx.clack(); haptic.tap();
+      sel.push(i); el.classList.add('gone');
+      const t = tileEl(x.t, { red: x.red, size: 'slot' }); slotEls[sel.length - 1].append(t); pop(t);
+      clear.classList.remove('hidden');
+      ctl.ready(sel.length === count);
+    });
+    pool.append(el);
+    return el;
+  });
+  clear.addEventListener('click', () => {
+    if (locked) return; sfx.select();
+    sel.forEach(i => els[i].classList.remove('gone')); sel = [];
+    slotEls.forEach(sl => sl.innerHTML = ''); clear.classList.add('hidden'); ctl.ready(false);
+  });
+  dealIn(pool);
+  return {
+    check() {
+      locked = true; clear.classList.add('hidden');
+      const picked = sel.map(i => items[i].t);
+      const jokers = picked.filter(t => t === 35).length;
+      const real = new Set(picked.filter(t => t !== 35));
+      let ok = false, msg;
+      if (real.size > 1) msg = `Every tile in a ${goal} must be the same (Jokers aside).`;
+      else if (real.size === 0) msg = 'You need at least one real tile, not just Jokers.';
+      else if (goal === 'pair' && jokers > 0) msg = "Jokers can't go in a pair. A pair needs two real tiles.";
+      else {
+        ok = true;
+        const name = americanName([...real][0]);
+        msg = jokers > 0 ? `A ${goal} of ${name} with ${jokers} Joker${jokers > 1 ? 's' : ''}.` : `A ${goal} of ${name}.`;
+      }
+      slotEls.forEach(sl => sl.firstChild && sl.firstChild.classList.add(ok ? 'right' : 'wrong'));
+      return { ok, msg };
+    },
+  };
+};
+
+const DIR_ICON = { right: 'arrow-right', left: 'arrow-left', across: 'arrow-up' };
+R.charleston = (s, host, ctl) => {
+  header(s, host);
+  const stage = h('div', 'stage');
+  let items, target, dir = s.direction || 'right';
+  const keepCounts = {};
+  if (s.hand) {
+    items = tilesFromSpec(s.hand);
+    for (const x of tilesFromSpec(s.keep || '')) keepCounts[x.t] = (keepCounts[x.t] || 0) + 1;
+    target = s.card ? inlineHand(s.card) : null;
+  } else {
+    const hd = pickOne(PRACTICE_CARD.filter(x => !hasSingles(x)));
+    target = hd;
+    dir = pickOne(['right', 'across', 'left']);
+    let need = shuffled(handTiles(hd, randomSuits()));
+    const keepN = 8 + Math.floor(Math.random() * 2);
+    const kept = need.slice(0, keepN);
+    if (jokerableSlots(hd) > 0 && Math.random() < 0.5) kept[Math.floor(Math.random() * kept.length)] = 35;
+    { const seen = {}; kept.forEach((t, i) => { seen[t] = (seen[t] || 0) + 1; if (t !== 35 && seen[t] > 4) kept[i] = 35; }); }
+    const targetTypes = new Set(PERMS.flatMap(p => handTiles(hd, p)));
+    const fillers = [];
+    for (let tries = 0; kept.length + fillers.length < 13 && tries < 500; tries++) {
+      const t = Math.floor(Math.random() * 35);
+      if (!targetTypes.has(t) && !fillers.includes(t)) fillers.push(t);
+    }
+    for (const t of kept) keepCounts[t] = (keepCounts[t] || 0) + 1;
+    keepCounts[35] = 99;
+    items = kept.concat(fillers).sort((a, b) => a - b).map(t => ({ t, red: false }));
+  }
+  if (target) {
+    const box = h('div', 'target-box', '<div class="picker-label">Your target</div>');
+    box.append(cardLineEl(target));
+    stage.append(box);
+  }
+  stage.append(h('div', 'find-pill dir', `${icon(DIR_ICON[dir], 18)}<b>Pass 3 ${dir}</b>`));
+  const st = strip(items, { size: 'hand', cls: 'hand-strip', multi: true, max: 3, onChange: sel => ctl.ready(sel.size === 3) });
+  stage.append(st.row);
+  host.append(stage);
+  dealIn(st.row);
+  return {
+    check() {
+      st.lock();
+      const have = {}, picked = {};
+      items.forEach(x => have[x.t] = (have[x.t] || 0) + 1);
+      [...st.sel].forEach(i => picked[items[i].t] = (picked[items[i].t] || 0) + 1);
+      const passedJoker = !!picked[35];
+      const bad = new Set();
+      for (const t in picked) if ((have[t] || 0) - picked[t] < Math.min(have[t] || 0, keepCounts[t] || 0)) bad.add(+t);
+      const ok = !passedJoker && bad.size === 0;
+      [...st.sel].forEach(i => st.els[i].classList.add(bad.has(items[i].t) || items[i].t === 35 ? 'wrong' : 'right'));
+      if (ok) {
+        sfx.whoosh();
+        const dx = dir === 'left' ? -320 : dir === 'right' ? 320 : 0, dy = dir === 'across' ? -320 : 0;
+        [...st.sel].forEach(i => st.els[i].animate([{ transform: 'translateY(-10px)' }, { transform: `translate(${dx}px, ${dy - 10}px) scale(.7)`, opacity: 0 }], { duration: 480, delay: 150, easing: 'ease-in', fill: 'forwards' }));
+      }
+      return { ok, msg: passedJoker ? 'Never pass a Joker. Keep them for your hand.' : !ok ? `You passed a tile your hand needs: ${[...bad].map(americanName).join(', ')}.` : 'Clean pass: none of those fit your hand.' };
+    },
+  };
+};
+
 export function renderStep(step, host, ctl) {
   return R[step.type](step, host, ctl);
 }
-export const SELF_DRIVEN = new Set(['group', 'drill', 'game']);
+export const SELF_DRIVEN = new Set(['group', 'drill', 'game', 'order']);
 export { names };
 
 // Shrink any tile row that is wider than the space it has, so whole hands stay visible on narrow phones.
 export function fitRows(root) {
   const bs = getComputedStyle(root);
   const bodyW = root.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
-  root.querySelectorAll('.tile-row:not(.wrap)').forEach(row => {
+  root.querySelectorAll('.tile-row:not(.wrap):not(.hand-strip)').forEach(row => {
     if (row.parentElement.closest('.tile-row:not(.wrap)')) return;
     row.style.zoom = ''; row.classList.remove('tight');
     let inset = 0, p = row.parentElement;

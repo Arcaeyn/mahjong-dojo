@@ -45,16 +45,27 @@ export const sfx = {
   win() { this.play(() => [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.35, { vol: 0.08, at: i * 0.07 }))); },
   done() { this.play(() => [392, 523, 659, 784].forEach((f, i) => tone(f, 0.3, { vol: 0.08, at: i * 0.09, type: 'triangle' }))); },
   count() { this.play(() => tone(1400, 0.025, { vol: 0.03, type: 'square' })); },
+  whoosh() { this.play(() => noise(0.22, { freq: 900, vol: 0.12 })); },
+  levelUp() { this.play(() => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { vol: 0.08, at: i * 0.06, type: 'triangle' })); tone(1568, 0.5, { vol: 0.07, at: 0.26 }); }); },
 };
 export function setMuted(m) { sfx.muted = m; localStorage.setItem('mj.muted', m ? '1' : '0'); }
 
-export const buzz = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* no-op */ } };
+// Haptics: the Vibration API where the browser supports it (Android Chrome); a no-op elsewhere (iOS Safari).
+export const haptics = {
+  enabled: localStorage.getItem('mj.haptics') !== '0',
+  supported: typeof navigator !== 'undefined' && 'vibrate' in navigator,
+  set(on) { this.enabled = on; localStorage.setItem('mj.haptics', on ? '1' : '0'); },
+};
+export const buzz = (ms = 8) => { if (!haptics.enabled) return; try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* no-op */ } };
+export const haptic = {
+  tap: () => buzz(6), clack: () => buzz(12), success: () => buzz([10, 40, 14]), error: () => buzz([20, 40, 20]), heavy: () => buzz(28),
+};
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function confetti(originEl, n = 28) {
   const r = originEl ? originEl.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
   const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const cols = ['#13866f', '#d9483b', '#e8b23a', '#2357a6', '#7cc6a8'];
+  const cols = ['#14a37f', '#e5484d', '#f5b100', '#2f7be0', '#8c5cf6', '#7cc6a8'];
   for (let i = 0; i < n; i++) {
     const p = document.createElement('div');
     p.className = 'confetti';

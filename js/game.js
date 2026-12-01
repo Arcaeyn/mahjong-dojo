@@ -1,8 +1,11 @@
 // Full 4-player riichi game vs. 3 bots, with optional coach.
 import { tileEl, tileName, shortName } from './tiles.js';
+import { confirmSheet } from './ui.js';
 import * as E from './engine.js';
 import { sfx, buzz, sleep, flyTo, confetti, countUp, pop, shake } from './fx.js';
-import { h } from './steps.js';
+import { h } from './dom.js';
+import { icon } from './icons.js';
+import { mascotEl } from './mascot.js';
 
 const T = id => id >> 2;
 const RED_TYPES = new Set([4, 13, 22]);
@@ -77,7 +80,8 @@ export class Game {
     r.innerHTML = '';
     r.classList.add('game');
     const top = h('header', 'g-top');
-    this.exitBtn = h('button', 'icon-btn', '✕');
+    this.exitBtn = h('button', 'icon-btn g-exit', icon('x', 18));
+    this.exitBtn.setAttribute('aria-label', 'Leave game');
     this.roundEl = h('div', 'g-round');
     this.coachBtn = h('button', 'pill-btn', '');
     top.append(this.exitBtn, this.roundEl, this.coachBtn);
@@ -105,14 +109,14 @@ export class Game {
     this.overlay = h('div', 'g-overlay hidden');
     r.append(top, this.table, this.coachEl, this.actions, me, this.overlay);
     this.exitBtn.addEventListener('click', () => {
-      if (confirm('Leave this game?')) this.abort();
+      confirmSheet({ title: 'Leave this game?', text: 'This hand won\'t count.', ok: 'Leave', cancel: 'Keep playing' }).then(y => { if (y) this.abort(); });
     });
     this.coachBtn.addEventListener('click', () => {
-      this.opts.coach = !this.opts.coach; sfx.select(); this.updateCoachBtn(); this.updateCoach(); this.renderHand();
+      this.opts.coach = !this.opts.coach; localStorage.setItem('mj.coach', this.opts.coach ? '1' : '0'); sfx.select(); this.updateCoachBtn(); this.updateCoach(); this.renderHand();
     });
     this.updateCoachBtn();
   }
-  updateCoachBtn() { this.coachBtn.textContent = this.opts.coach ? '🎓 Coach on' : 'Coach off'; this.coachBtn.classList.toggle('on', this.opts.coach); }
+  updateCoachBtn() { this.coachBtn.innerHTML = `${icon('cap', 14)}<span>${this.opts.coach ? 'Coach' : 'Coach off'}</span>`; this.coachBtn.classList.toggle('on', this.opts.coach); }
 
   renderInfo() {
     const roundNo = this.dealer + 1;
@@ -692,7 +696,10 @@ export class Game {
       const iWon = r.winner === 0;
       if (iWon) { sfx.win(); setTimeout(() => confetti(sheet, 40), 250); } else sfx.call();
       this.flash(r.winner, r.tsumo ? 'Tsumo!' : 'Ron!', 'win');
-      sheet.append(h('div', 'rs-title' + (iWon ? ' me' : ''), r.tsumo ? 'Tsumo!' : 'Ron!'));
+      const tt = h('div', 'rs-head');
+      if (iWon) tt.append(mascotEl('cheer', 46));
+      tt.append(h('div', 'rs-title' + (iWon ? ' me' : ''), r.tsumo ? 'Tsumo!' : 'Ron!'));
+      sheet.append(tt);
       sheet.append(h('div', 'rs-sub', `${NAMES[r.winner]} ${r.winner === 0 ? 'win' : 'wins'}${r.tsumo ? ' by self-draw' : ` off ${r.from === 0 ? 'your' : NAMES[r.from] + '\'s'} discard`}`));
       const handRow = h('div', 'rs-hand');
       r.handIds.forEach(id => handRow.append(tileEl(T(id), { red: isRed(id), size: 'rs' })));
@@ -755,7 +762,7 @@ export class Game {
       pop(row, i * 60);
       if (r.deltas[i]) setTimeout(() => countUp(row.querySelector('.pts'), this.scores[i], { from: r.before[i], duration: 700 }), 350);
     });
-    const btn = h('button', 'big-btn', this.opts.mode === 'single' ? 'Continue' : 'Next hand');
+    const btn = h('button', 'chunky primary', this.opts.mode === 'single' ? 'Continue' : 'Next hand');
     sheet.append(btn);
     pop(btn, 400);
     await new Promise(res => {
@@ -774,6 +781,7 @@ export class Game {
     ov.append(sheet);
     const order = [0, 1, 2, 3].sort((a, b) => this.scores[b] - this.scores[a]);
     const place = order.indexOf(0) + 1;
+    sheet.append(mascotEl(place === 1 ? 'cheer' : place <= 2 ? 'happy' : 'sad', 90));
     sheet.append(h('div', 'rs-title' + (place === 1 ? ' me' : ''), place === 1 ? '1st place!' : `${['', '1st', '2nd', '3rd', '4th'][place]} place`));
     sheet.append(h('div', 'rs-sub', 'East round complete'));
     if (place === 1) { sfx.win(); confetti(sheet, 50); } else sfx.done();
@@ -783,7 +791,7 @@ export class Game {
       sc.append(row); pop(row, k * 90);
     });
     sheet.append(sc);
-    const btn = h('button', 'big-btn', 'Done');
+    const btn = h('button', 'chunky primary', 'Done');
     sheet.append(btn);
     await new Promise(res => { btn.addEventListener('click', () => { sfx.select(); res(); }); this.pendingAsk = () => res(); });
     if (this.aborted) throw ABORT;

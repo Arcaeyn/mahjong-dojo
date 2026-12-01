@@ -3,15 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#f6f1e6">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <title>Mahjong Dojo · Learn Riichi</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🀄</text></svg>">
+  <meta name="description" content="Learn mahjong one tile at a time: American Mah Jongg and Japanese Riichi lessons, trainers and games against friendly bots. Free.">
+  <title>Mahjong Dojo · Learn mahjong</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/american.css">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash.
+    (function () { var t = localStorage.getItem('mj.theme') || '0'; var d = t === '2' || (t === '0' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; })();
+  </script>
 </head>
 <body>
   <div id="app"></div>
+  <noscript>Mahjong Dojo needs JavaScript to run.</noscript>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
