@@ -5,7 +5,7 @@ import { mascotSVG } from '../js/mascot.js';
 
 // ---------- settings ----------
 // Paste the web app URL from Apps Script (Deploy > New deployment) here.
-const ENDPOINT = 'https://script.google.com/macros/s/AKfycbytE91CukwDLWDvt8CyKQrwuOivR1e5GuDnEb7p-TccEFvBio1w5c3zz-Xmu3cnxWgc/exec';
+const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxebEEoFH0Mgv61UPITf3BUphzoI2OxWgpYtGtp0R_YOL5I2RgXvZw104_yq5YNOOvG/exec';
 // Launch time: Tuesday 8 December 2026, 9:00 AM New York time (14:00 UTC).
 const LAUNCH = new Date('2026-12-08T14:00:00Z');
 // The App Store link, once the app is live. Leave empty until then.
