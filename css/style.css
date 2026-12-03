@@ -852,3 +852,21 @@ button.lip-card:active { transform: translateY(3px); box-shadow: 0 0 0 var(--lin
 .pond { width: 100%; min-height: 70px; padding: 10px; border-radius: 14px; background: linear-gradient(var(--felt), var(--felt-d)); display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; }
 .pond .tile { --w: 24px; }
 .adv-header + .unit { padding-top: 18px; }
+
+/* access code screen (js/gate.js) */
+.gate { align-items: center; justify-content: center; padding: 24px; }
+.gate-card { position: relative; z-index: 1; width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+  padding: 26px 22px 22px; border-radius: 28px; background: var(--card); box-shadow: 0 12px 40px var(--shadow); border: 2px solid var(--line); }
+.gate-pip { width: 110px; height: 137px; margin-top: -4px; }
+.gate-card h1 { margin: 0; font-size: 30px; font-weight: 900; }
+.gate-card p { margin: 0; color: var(--muted); font-size: 16px; }
+.gate-card input { width: 100%; height: 56px; margin-top: 6px; border-radius: 16px; border: 2px solid var(--line); background: var(--bg-soft); text-align: center;
+  font: 900 22px var(--font); letter-spacing: 3px; text-transform: uppercase; color: var(--ink); outline: none; }
+.gate-card input:focus { border-color: var(--jade); }
+.gate-card input::placeholder { letter-spacing: 1px; text-transform: none; font-weight: 700; color: var(--faint); }
+.gate-card input.shake { animation: gate-shake .35s; border-color: var(--red); }
+@keyframes gate-shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
+.gate-card .gate-err { color: var(--red); font-weight: 800; font-size: 15px; }
+.gate-btn { width: 100%; height: 58px; margin-top: 4px; border-radius: 18px; color: #fff; background: var(--jade); box-shadow: 0 6px 0 var(--jade-d); font-size: 19px; font-weight: 900; }
+.gate-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--jade-d); }
+.gate-link { margin-top: 4px; font-size: 15px; font-weight: 800; color: var(--jade-d); }
