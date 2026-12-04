@@ -1,7 +1,7 @@
 // Settings shared by the launch list page (waitlist.js) and the invite page (invite.js).
 
 // The web app URL from Apps Script (Deploy > New deployment).
-export const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxebEEoFH0Mgv61UPITf3BUphzoI2OxWgpYtGtp0R_YOL5I2RgXvZw104_yq5YNOOvG/exec';
+export const ENDPOINT = 'https://script.google.com/macros/s/AKfycbwHKLS33W3m_wc429iJxicsjj3Ar3Pw5AMVnT833kkx3THmVEfM_HQiNqKxZvBrepoy/exec';
 // Launch time: Tuesday 8 December 2026, 9:00 AM New York time (14:00 UTC).
 export const LAUNCH = new Date('2026-12-08T14:00:00Z');
 // The App Store link, once the app is live. Leave empty until then.
