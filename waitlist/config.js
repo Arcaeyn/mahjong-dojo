@@ -6,7 +6,10 @@ export const ENDPOINT = 'https://script.google.com/macros/s/AKfycbwHKLS33W3m_wc4
 export const LAUNCH = new Date('2026-12-08T14:00:00Z');
 // The App Store link, once the app is live. Leave empty until then.
 export const APP_STORE_URL = '';
-// Keep in step with FREE_SPOTS in apps-script.gs.
-export const FREE_SPOTS = 100;
+// Keep in step with apps-script.gs.
+// The first 100 signups got 3 months free. Signups 101-500 get 1 free month once 3 friends join.
+export const FOUNDER_SPOTS = 100;
+export const FREE_SPOTS = 500;
+export const FRIENDS_NEEDED = 3;
 // Where this device's signup (position and invite code) is remembered.
 export const STORE_KEY = 'mj.waitlist';

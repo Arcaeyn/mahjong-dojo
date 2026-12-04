@@ -3,7 +3,7 @@
 import { tileSVG } from '../js/tiles.js';
 import { mascotSVG } from '../js/mascot.js';
 // Settings (signup URL, launch time, App Store link) live in config.js.
-import { ENDPOINT, LAUNCH, APP_STORE_URL, FREE_SPOTS, STORE_KEY } from './config.js';
+import { ENDPOINT, LAUNCH, APP_STORE_URL, FREE_SPOTS, FRIENDS_NEEDED, STORE_KEY } from './config.js';
 
 const $ = id => document.getElementById(id);
 
@@ -69,8 +69,12 @@ function showSpots(count) {
   $('spots').classList.remove('hidden');
   requestAnimationFrame(() => { $('spots-fill').style.width = `${Math.min(100, (count / FREE_SPOTS) * 100)}%`; });
   $('spots-text').innerHTML = left > 0
-    ? `<b>${left}</b> of ${FREE_SPOTS} free spots left`
-    : `All ${FREE_SPOTS} instant spots are taken. Sign up and invite 3 friends to still get 3 months free.`;
+    ? `<b>${Math.min(count, FREE_SPOTS)}</b> of ${FREE_SPOTS} free spots claimed`
+    : `All ${FREE_SPOTS} free spots have been claimed. Join to hear the moment it drops.`;
+  if (left <= 0) {
+    $('offer-title').textContent = `All ${FREE_SPOTS} free spots have been claimed.`;
+    $('offer-sub').textContent = "You can still join the launch list. We'll tell you the moment it drops.";
+  }
 }
 if (ENDPOINT) {
   fetch(ENDPOINT).then(r => r.json()).then(d => d && d.ok && showSpots(d.count)).catch(() => {});
@@ -93,9 +97,7 @@ function showDone({ position, already }) {
   $('done').classList.remove('hidden');
   if (already) $('done-title').textContent = "You're already on the list!";
   const pos = position ? `<b>#${position}</b>` : '';
-  $('done-text').innerHTML = position && position <= FREE_SPOTS
-    ? `You're ${pos}, so you're in the first ${FREE_SPOTS}. <b>3 months of Dojo Pro are yours.</b> Watch your inbox on launch day for your code.`
-    : `You're ${pos || 'in'}${pos ? ' on the list' : ''}. We'll email you the moment Mahjong Dojo drops.`;
+  $('done-text').innerHTML = `You're ${pos || 'in'}${pos ? ' on the list' : ''}. We'll email you the moment Mahjong Dojo drops.`;
 }
 
 try {
@@ -139,7 +141,7 @@ $('form').addEventListener('submit', async e => {
 
 $('share').addEventListener('click', async () => {
   const url = location.origin + location.pathname;
-  const text = 'Mahjong Dojo drops Tuesday. Sign up to get 3 months free.';
+  const text = `Mahjong Dojo drops Tuesday. The first ${FREE_SPOTS} people get a free month.`;
   if (navigator.share) { try { await navigator.share({ title: 'Mahjong Dojo', text, url }); } catch { /* cancelled */ } return; }
   try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copied!'; } catch { prompt('Copy this link:', url); }
 });

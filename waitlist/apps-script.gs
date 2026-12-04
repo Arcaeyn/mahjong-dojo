@@ -3,15 +3,19 @@
 // Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
 // After changing this file: Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy.
 //
-// Reward rule: the first 100 signups get 3 months free right away (Reward = YES).
-// Everyone after that gets it once 3 friends sign up with their invite link.
+// Reward rules:
+//   Signups 1-100 (founders): 3 months free right away.
+//   Signups 101-500: 1 free month, unlocked once 3 friends sign up with their invite link.
+//   Signups after 500: saved to the list, no free months.
+// Reward = YES and "Free months" show who gets what.
 
 const SHEET_NAME = 'Signups';
-const FREE_SPOTS = 100;
-const FRIENDS_NEEDED = 3; // for signups after the first 100
-const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone', 'Invite code', 'Invited by', 'Friends joined', 'Reward'];
+const FOUNDER_SPOTS = 100, FOUNDER_MONTHS = 3;
+const PROMO_SPOTS = 500, PROMO_MONTHS = 1;
+const FRIENDS_NEEDED = 3;
+const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone', 'Invite code', 'Invited by', 'Friends joined', 'Reward', 'Free months'];
 // Columns (1-based)
-const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11 };
+const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11, months: 12 };
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -60,9 +64,12 @@ function cleanCode_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]
 function status_(row) {
   const pos = Number(row[C.pos - 1]) || 0;
   const friends = Number(row[C.friends - 1]) || 0;
-  const freeSpot = pos > 0 && pos <= FREE_SPOTS;
-  return { position: pos, code: String(row[C.code - 1]), friends, needed: freeSpot ? 0 : FRIENDS_NEEDED,
-    freeSpot, unlocked: freeSpot || (pos > 0 && friends >= FRIENDS_NEEDED) };
+  const tier = pos > 0 && pos <= FOUNDER_SPOTS ? 'founder' : pos > 0 && pos <= PROMO_SPOTS ? 'promo' : 'none';
+  const unlocked = tier === 'founder' || (tier === 'promo' && friends >= FRIENDS_NEEDED);
+  return { position: pos, code: String(row[C.code - 1]), friends, tier,
+    needed: tier === 'promo' ? FRIENDS_NEEDED : 0,
+    months: tier === 'founder' ? FOUNDER_MONTHS : tier === 'promo' ? PROMO_MONTHS : 0,
+    freeSpot: tier === 'founder', unlocked };
 }
 
 // GET: signup count (for the "spots left" bar). With ?code=XXXXXX it also returns that person's invite status.
@@ -114,14 +121,17 @@ function doPost(e) {
         const friends = (Number(rows[j][C.friends - 1]) || 0) + 1;
         sh.getRange(j + 2, C.friends).setValue(friends);
         const pos = Number(rows[j][C.pos - 1]) || 0;
-        if (pos > FREE_SPOTS && friends >= FRIENDS_NEEDED) sh.getRange(j + 2, C.reward).setValue('YES');
+        if (pos > FOUNDER_SPOTS && pos <= PROMO_SPOTS && friends >= FRIENDS_NEEDED && !rows[j][C.reward - 1]) {
+          sh.getRange(j + 2, C.reward, 1, 2).setValues([['YES', PROMO_MONTHS]]);
+        }
       }
     }
 
     const pos = n + 1;
     const code = newCode_(rows);
-    const row = [new Date(), clean_(email, 200), clean_(d.name, 80), pos, pos <= FREE_SPOTS ? 'YES' : '',
-      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, pos <= FREE_SPOTS ? 'YES' : ''];
+    const founder = pos <= FOUNDER_SPOTS;
+    const row = [new Date(), clean_(email, 200), clean_(d.name, 80), pos, founder ? 'YES' : '',
+      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, founder ? 'YES' : '', founder ? FOUNDER_MONTHS : ''];
     sh.appendRow(row);
     return json_(Object.assign({ ok: true, count: pos }, status_(row)));
   } finally {
