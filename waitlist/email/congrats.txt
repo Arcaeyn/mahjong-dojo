@@ -1,0 +1,18 @@
+Subject: You did it! Your 3 free months are unlocked 🎉
+Preview text: 3 friends joined with your link. Here's what happens next.
+
+You did it, {$name|default('friend')}!
+3 months of Dojo Pro are yours.
+
+Three friends joined the Mahjong Dojo launch list with your link. Thank you for spreading the word! As promised, 3 months of Dojo Pro are yours, free.
+
+What happens next
+1. Mahjong Dojo drops on the App Store on Tuesday, December 8.
+2. That morning, we'll email you your personal offer code at this address.
+3. Tap the code to start your 3 free months. You won't be charged during them, and you can cancel anytime.
+
+Get your friends in too: https://arcaeyn.github.io/mahjong-dojo/waitlist/?ref=congrats-email
+Anyone who invites 3 friends gets 3 months free, so your friends can claim theirs the same way.
+
+See you in the dojo!
+Pip and the Mahjong Dojo team
