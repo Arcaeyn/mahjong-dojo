@@ -138,3 +138,20 @@ function doPost(e) {
     lock.releaseLock();
   }
 }
+
+// One-time fix: run this once from the Apps Script editor (pick "fixOldRewards" in the
+// function menu at the top, then click Run). Anyone past #100 who already unlocked a reward
+// under the old rule gets "Free months" = 1, the same as everyone else after the first 100.
+function fixOldRewards() {
+  const sh = sheet_();
+  const rows = rows_(sh);
+  let fixed = 0;
+  rows.forEach((r, i) => {
+    const pos = Number(r[C.pos - 1]) || 0;
+    if (r[C.reward - 1] && !r[C.months - 1]) {
+      sh.getRange(i + 2, C.months).setValue(pos <= FOUNDER_SPOTS ? FOUNDER_MONTHS : PROMO_MONTHS);
+      fixed++;
+    }
+  });
+  Logger.log('Filled in Free months for ' + fixed + ' rows.');
+}
