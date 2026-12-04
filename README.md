@@ -9,7 +9,7 @@ Two courses: **American Mah Jongg** (recommended) and **Japanese Riichi**. The w
 python3 -m http.server 8765   # run inside this folder
 ```
 
-Open http://localhost:8765 (phone-sized window works best), or play the hosted version at https://arcaeyn.github.io/mahjong-dojo/.
+Open http://localhost:8765 (phone-sized window works best), or play the hosted version at https://mahjongdojo.app/.
 There's no build step and no dependencies: plain ES modules, SVG tiles and art, WebAudio sounds.
 
 ## What's inside

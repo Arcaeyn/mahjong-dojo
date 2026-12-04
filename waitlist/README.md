@@ -1,6 +1,6 @@
 # Launch waitlist
 
-The page lives at https://arcaeyn.github.io/mahjong-dojo/waitlist/. Signups are saved to a Google Sheet that you own. It's free and has no signup limit.
+The page lives at https://mahjongdojo.app/waitlist/. Signups are saved to a Google Sheet that you own. It's free and has no signup limit.
 
 ## 1. Make the Google Sheet (about 3 minutes)
 
