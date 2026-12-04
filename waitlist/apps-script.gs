@@ -1,18 +1,29 @@
 // Mahjong Dojo waitlist: saves signups to this Google Sheet.
 // Paste this whole file into Extensions > Apps Script of a new Google Sheet, then
 // Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+// After changing this file: Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy.
+//
+// Invite rule: the first 100 signups hold a free spot. They claim it (Reward = YES)
+// once one friend signs up with their invite link.
 
 const SHEET_NAME = 'Signups';
 const FREE_SPOTS = 100;
+const FRIENDS_NEEDED = 1;
+const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone', 'Invite code', 'Invited by', 'Friends joined', 'Reward'];
+// Columns (1-based)
+const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11 };
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME);
-    sh.appendRow(['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone']);
+    sh.appendRow(HEADERS);
     sh.setFrozenRows(1);
   }
+  // Adds any missing header names (for sheets made with an older version of this script).
+  const head = sh.getRange(1, 1, 1, HEADERS.length).getValues()[0];
+  HEADERS.forEach((h, i) => { if (!head[i]) sh.getRange(1, i + 1).setValue(h); });
   return sh;
 }
 
@@ -28,12 +39,44 @@ function clean_(s, max) {
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
 
-// GET: how many people have signed up (for the "spots left" bar).
-function doGet() {
-  return json_({ ok: true, count: count_(sheet_()) });
+// All rows as arrays (row i is sheet row i + 2).
+function rows_(sh) {
+  const n = count_(sh);
+  return n ? sh.getRange(2, 1, n, HEADERS.length).getValues() : [];
 }
 
-// POST: add a signup. Body is JSON: { email, name, source, website }.
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
+function newCode_(rows) {
+  const used = new Set(rows.map(r => String(r[C.code - 1])));
+  for (;;) {
+    let c = '';
+    for (let i = 0; i < 6; i++) c += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+    if (!used.has(c)) return c;
+  }
+}
+
+function cleanCode_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
+
+function status_(row) {
+  const pos = Number(row[C.pos - 1]) || 0;
+  const friends = Number(row[C.friends - 1]) || 0;
+  return { position: pos, code: String(row[C.code - 1]), friends, needed: FRIENDS_NEEDED,
+    freeSpot: pos > 0 && pos <= FREE_SPOTS, unlocked: pos > 0 && pos <= FREE_SPOTS && friends >= FRIENDS_NEEDED };
+}
+
+// GET: signup count (for the "spots left" bar). With ?code=XXXXXX it also returns that person's invite status.
+function doGet(e) {
+  const sh = sheet_();
+  const out = { ok: true, count: count_(sh) };
+  const code = cleanCode_(e && e.parameter && e.parameter.code);
+  if (code) {
+    const row = rows_(sh).find(r => String(r[C.code - 1]) === code);
+    if (row) Object.assign(out, status_(row));
+  }
+  return json_(out);
+}
+
+// POST: add a signup. Body is JSON: { email, name, phone, source, invite, website }.
 function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -46,17 +89,40 @@ function doPost(e) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json_({ ok: false, error: 'bad_email' });
 
     const sh = sheet_();
-    if (!sh.getRange(1, 7).getValue()) sh.getRange(1, 7).setValue('Phone');
-    const n = count_(sh);
-    if (n > 0) {
-      const emails = sh.getRange(2, 2, n, 1).getValues();
-      for (let i = 0; i < n; i++) {
-        if (String(emails[i][0]).toLowerCase() === email) return json_({ ok: true, position: i + 1, already: true, count: n });
+    const rows = rows_(sh);
+    const n = rows.length;
+
+    // Already signed up: return their spot and invite code (making a code if their row has none).
+    for (let i = 0; i < n; i++) {
+      if (String(rows[i][C.email - 1]).toLowerCase() === email) {
+        if (!rows[i][C.code - 1]) {
+          rows[i][C.code - 1] = newCode_(rows);
+          sh.getRange(i + 2, C.code).setValue(rows[i][C.code - 1]);
+        }
+        return json_(Object.assign({ ok: true, already: true, count: n }, status_(rows[i])));
       }
     }
+
+    // Credit the friend who invited them.
+    const invite = cleanCode_(d.invite);
+    let invitedBy = '';
+    if (invite) {
+      const j = rows.findIndex(r => String(r[C.code - 1]) === invite);
+      if (j >= 0) {
+        invitedBy = invite;
+        const friends = (Number(rows[j][C.friends - 1]) || 0) + 1;
+        sh.getRange(j + 2, C.friends).setValue(friends);
+        const pos = Number(rows[j][C.pos - 1]) || 0;
+        if (pos <= FREE_SPOTS && friends >= FRIENDS_NEEDED) sh.getRange(j + 2, C.reward).setValue('YES');
+      }
+    }
+
     const pos = n + 1;
-    sh.appendRow([new Date(), clean_(email, 200), clean_(d.name, 80), pos, pos <= FREE_SPOTS ? 'YES' : '', clean_(d.source, 80), clean_(d.phone, 30)]);
-    return json_({ ok: true, position: pos, count: pos });
+    const code = newCode_(rows);
+    const row = [new Date(), clean_(email, 200), clean_(d.name, 80), pos, pos <= FREE_SPOTS ? 'YES' : '',
+      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, ''];
+    sh.appendRow(row);
+    return json_(Object.assign({ ok: true, count: pos }, status_(row)));
   } finally {
     lock.releaseLock();
   }

@@ -2,18 +2,10 @@
 // web app (see apps-script.gs and README.md in this folder).
 import { tileSVG } from '../js/tiles.js';
 import { mascotSVG } from '../js/mascot.js';
-
-// ---------- settings ----------
-// Paste the web app URL from Apps Script (Deploy > New deployment) here.
-const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxebEEoFH0Mgv61UPITf3BUphzoI2OxWgpYtGtp0R_YOL5I2RgXvZw104_yq5YNOOvG/exec';
-// Launch time: Tuesday 8 December 2026, 9:00 AM New York time (14:00 UTC).
-const LAUNCH = new Date('2026-12-08T14:00:00Z');
-// The App Store link, once the app is live. Leave empty until then.
-const APP_STORE_URL = '';
-const FREE_SPOTS = 100;
+// Settings (signup URL, launch time, App Store link) live in config.js.
+import { ENDPOINT, LAUNCH, APP_STORE_URL, FREE_SPOTS, STORE_KEY } from './config.js';
 
 const $ = id => document.getElementById(id);
-const STORE_KEY = 'mj.waitlist';
 
 // ---------- artwork ----------
 const tile = (t, cls = 't') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = tileSVG(t, false, false, true); return d; };
@@ -37,7 +29,6 @@ $('ic3').innerHTML = tileSVG(34, false, false, true);
 // ---------- countdown ----------
 const dayName = LAUNCH.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 $('cd-label').textContent = `Dropping ${dayName}`;
-$('kicker').textContent = 'Coming to the App Store';
 const pad = n => String(n).padStart(2, '0');
 const last = {};
 function setNum(id, v) {
@@ -87,7 +78,15 @@ if (ENDPOINT) {
 
 // ---------- signup ----------
 const params = new URLSearchParams(location.search);
-const source = (params.get('ref') || params.get('utm_source') || (document.referrer ? new URL(document.referrer).hostname : '') || 'direct').slice(0, 80);
+// ?i=CODE means a friend sent their invite link.
+const invite = (params.get('i') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+const source = (params.get('ref') || params.get('utm_source') || (invite ? 'invite' : '') || (document.referrer ? new URL(document.referrer).hostname : '') || 'direct').slice(0, 80);
+if (invite) {
+  $('kicker').textContent = 'A friend invited you!';
+  $('signup-note').textContent = 'Your friend sent you here. Sign up to save your spot.';
+  $('signup-note').classList.remove('hidden');
+}
+const toInvitePage = () => location.assign('invite.html');
 
 function showDone({ position, already }) {
   $('form').classList.add('hidden');
@@ -101,7 +100,8 @@ function showDone({ position, already }) {
 
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-  if (saved && saved.position) showDone({ position: saved.position, already: true });
+  if (saved && saved.code) toInvitePage();
+  else if (saved && saved.position) showDone({ position: saved.position, already: true });
 } catch { /* ignore */ }
 
 function fail(msg) {
@@ -123,10 +123,12 @@ $('form').addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = 'Saving your spot…';
   try {
     // text/plain keeps this a "simple" request, which Apps Script accepts without a CORS preflight.
-    const r = await fetch(ENDPOINT, { method: 'POST', body: JSON.stringify({ email, name: f.name.value.trim(), phone, website: f.website.value, source }) });
+    const r = await fetch(ENDPOINT, { method: 'POST', body: JSON.stringify({ email, name: f.name.value.trim(), phone, website: f.website.value, source, invite }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.error || 'failed');
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ position: d.position })); } catch { /* ignore */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(d)); } catch { /* ignore */ }
+    // Step 2: invite a friend to unlock the free months.
+    if (d.code) { btn.textContent = 'Saved! One more step…'; setTimeout(toInvitePage, 500); return; }
     showDone(d);
     if (typeof d.count === 'number') showSpots(d.count);
   } catch (err) {

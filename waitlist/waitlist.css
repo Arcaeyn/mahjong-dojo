@@ -127,3 +127,43 @@ form { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
 @keyframes pip-wave { 0%, 100% { transform: rotate(-162deg); } 50% { transform: rotate(-118deg); } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* friend invite note on the signup page */
+.note { margin: 14px 0 0; padding: 10px 14px; border-radius: 14px; background: var(--jade-l); color: var(--jade-d); font-size: 15px; font-weight: 800; text-align: center; }
+
+/* invite page */
+.hero .inv-pip { width: 100px; margin: 14px auto 0; }
+.reward { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 18px; background: #F1F2F4; transition: background .4s; }
+.reward-ic { flex: none; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-size: 28px; background: #fff; box-shadow: 0 4px 0 var(--line); }
+.reward b { display: block; font-size: 17px; line-height: 1.25; font-weight: 900; }
+.reward span { display: block; margin-top: 3px; font-size: 14px; color: var(--muted); }
+.reward.on { background: var(--gold-l); }
+.reward.on .reward-ic { background: var(--gold); box-shadow: 0 4px 0 var(--gold-d); }
+.reward.on span { color: #8a6a10; }
+.reward.pop { animation: pop .6s var(--spring); }
+@keyframes pop { 40% { transform: scale(1.06); } }
+
+.friends { margin: 18px 0 6px; text-align: center; }
+.slots { display: flex; justify-content: center; gap: 10px; }
+.slot { width: 56px; aspect-ratio: 60 / 76; border-radius: 12px; border: 3px dashed var(--line); display: grid; place-items: center;
+  font-size: 26px; font-weight: 900; color: var(--faint); }
+.slot.on { border: 0; animation: fan-in .6s var(--spring); }
+.slot svg { width: 100%; display: block; filter: drop-shadow(0 4px 6px rgba(0,0,0,.15)); }
+.friends p { margin: 10px 0 0; font-size: 15px; font-weight: 800; color: var(--muted); }
+.friends p b { color: var(--ink); }
+
+.inv .field { display: block; margin: 14px 0 14px; }
+.linkbox { display: flex; gap: 8px; }
+.linkbox input { flex: 1; min-width: 0; height: 54px; padding: 0 14px; border-radius: 16px; border: 2px solid var(--line); background: #F8F9FA;
+  font: 700 15px var(--font); color: var(--ink); outline: none; }
+.linkbox button { flex: none; height: 54px; padding: 0 18px; border: 0; border-radius: 16px; cursor: pointer;
+  font: 900 16px var(--font); color: var(--jade-d); background: var(--jade-l); }
+.share-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.share-row .btn { height: 50px; line-height: 50px; font-size: 16px; }
+
+.steps { margin: 20px 0 10px; padding: 0 0 0 22px; color: var(--muted); font-size: 15px; line-height: 1.4; }
+.steps li { margin: 6px 0; padding-left: 4px; }
+.steps b { color: var(--ink); }
+.steps li::marker { color: var(--jade); font-weight: 900; }
+.cd-mini { margin: 18px 0 0; text-align: center; font-size: 16px; color: rgba(255,255,255,.9); }
+.cd-mini b { color: #FFE38A; }
