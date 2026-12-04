@@ -1,27 +1,16 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#FFFFFF">
-  <meta name="color-scheme" content="light dark">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="Learn mahjong one tile at a time: American Mah Jongg and Japanese Riichi lessons, trainers and games against friendly bots. Free.">
-  <title>Mahjong Dojo · Learn mahjong</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/american.css">
-  <script>
-    // Apply the saved theme before first paint to avoid a flash.
-    (function () { var t = localStorage.getItem('mj.theme') || '0'; var d = t === '2' || (t === '0' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; })();
-  </script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mahjong Dojo · Join the launch list</title>
+<meta name="theme-color" content="#14A37F">
+<link rel="icon" href="icon.svg">
+<link rel="canonical" href="https://mahjongdojo.app/waitlist/">
+<!-- The home page opens the launch list. The web app lives at play.html (mahjongdojo.app/play). -->
+<script>location.replace('waitlist/' + location.search + location.hash);</script>
+<meta http-equiv="refresh" content="0; url=waitlist/">
+<style>body{margin:0;min-height:100vh;background:linear-gradient(160deg,#1BBE95,#0B7559);}</style>
 </head>
-<body>
-  <div id="app"></div>
-  <noscript>Mahjong Dojo needs JavaScript to run.</noscript>
-  <script type="module" src="js/gate.js"></script>
-</body>
+<body><noscript><a href="waitlist/">Join the Mahjong Dojo launch list</a></noscript></body>
 </html>
