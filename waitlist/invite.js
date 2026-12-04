@@ -2,7 +2,7 @@
 // The signup and invite code come from localStorage (saved by waitlist.js).
 import { tileSVG } from '../js/tiles.js';
 import { mascotSVG } from '../js/mascot.js';
-import { ENDPOINT, LAUNCH, STORE_KEY } from './config.js';
+import { ENDPOINT, LAUNCH, STORE_KEY, FREE_SPOTS } from './config.js';
 
 const $ = id => document.getElementById(id);
 
@@ -42,7 +42,7 @@ if (!me || !me.code) {
 
 function setup() {
   const link = new URL(`./?i=${encodeURIComponent(me.code)}`, location.href).href;
-  const msg = "I just saved my spot for Mahjong Dojo, an app that teaches you mahjong in 5 minutes a day. It drops Tuesday and the first 100 people get 3 months free. Join with my link:";
+  const msg = "I just saved my spot for Mahjong Dojo, an app that teaches you mahjong in 5 minutes a day. It drops Tuesday. Join with my link and help us both get 3 months free:";
   $('link').value = link;
   $('sms').href = `sms:?&body=${encodeURIComponent(`${msg} ${link}`)}`;
   $('wa').href = `https://wa.me/?text=${encodeURIComponent(`${msg} ${link}`)}`;
@@ -86,38 +86,46 @@ async function check(manual) {
 }
 
 function render(s) {
-  const needed = s.needed || 1;
+  const free = s.freeSpot !== undefined ? !!s.freeSpot : !!(s.position && s.position <= FREE_SPOTS);
+  const needed = free ? 0 : (s.needed || 3);
   const friends = Math.min(s.friends || 0, 99);
-  const free = s.freeSpot !== undefined ? s.freeSpot : (s.position && s.position <= 100);
-  const unlocked = !!s.unlocked;
+  const unlocked = free || !!s.unlocked;
+  const fr = n => `friend${n === 1 ? '' : 's'}`;
 
-  // friend slots: one seat per friend needed, filled with a tile once they join
+  // friend seats: one per friend needed, filled with a tile as each one joins
+  $('friends').classList.toggle('hidden', free);
   $('slots').innerHTML = Array.from({ length: Math.max(needed, Math.min(friends, 5)) }, (_, i) =>
     i < friends ? `<div class="slot on">${tileSVG(35, false, false, true)}</div>` : '<div class="slot">?</div>').join('');
-  $('friends-text').innerHTML = `<b>${Math.min(friends, needed)} of ${needed}</b> friend${needed > 1 ? 's' : ''} joined` +
+  $('friends-text').innerHTML = `<b>${Math.min(friends, needed)} of ${needed}</b> ${fr(needed)} joined` +
     (friends > needed ? ` · ${friends} total` : '');
 
   $('reward').classList.toggle('on', unlocked);
-  if (!free) {
-    $('reward-ic').textContent = '💌';
-    $('reward-title').textContent = 'All 100 free spots were claimed';
-    $('reward-sub').textContent = "You're on the list. Share it so your friends hear first.";
+  $('check').classList.toggle('hidden', unlocked);
+  const steps = $('steps').children;
+  if (free) {
+    $('reward-ic').textContent = '🎁';
+    $('reward-title').textContent = '3 months of Dojo Pro: yours!';
+    $('reward-sub').textContent = `You're one of the first ${FREE_SPOTS}. We'll email your code on launch day.`;
     $('kicker').textContent = s.position ? `You're #${s.position}` : "You're on the list";
-    $('title').innerHTML = 'Bring a friend<br><span>to the dojo.</span>';
-    $('lede').textContent = "We'll email you the moment Mahjong Dojo drops.";
+    $('title').innerHTML = `You're in the<br><span>first ${FREE_SPOTS}!</span>`;
+    $('lede').textContent = 'Your 3 free months are locked in. Send your link so your friends can learn with you.';
+    $('steps').classList.add('hidden');
   } else if (unlocked) {
     $('reward-ic').textContent = '🎁';
     $('reward-title').textContent = '3 months of Dojo Pro: claimed!';
-    $('reward-sub').textContent = "Your friend joined. We'll email your code on launch day.";
+    $('reward-sub').textContent = `Your ${needed} ${fr(needed)} joined. We'll email your code on launch day.`;
     $('kicker').textContent = 'Reward unlocked';
     $('title').innerHTML = 'You did it!<br><span>3 months are yours.</span>';
-    $('lede').textContent = 'Keep sharing. Your friends can still grab a free spot while they last.';
-    $('check').classList.add('hidden');
+    $('lede').textContent = 'Keep sharing. Your friends can claim theirs the same way.';
   } else {
+    const left = Math.max(1, needed - friends);
     $('reward-ic').textContent = '🔒';
     $('reward-title').textContent = '3 months of Dojo Pro';
-    $('reward-sub').textContent = `Locked: invite ${needed} friend${needed > 1 ? 's' : ''} to claim it`;
+    $('reward-sub').textContent = friends ? `${left} more ${fr(left)} to go` : `Locked: invite ${needed} ${fr(needed)} to claim it`;
     $('kicker').textContent = s.position ? `You're #${s.position} · Step 2 of 2` : 'Step 2 of 2';
+    $('title').innerHTML = `Invite ${needed} ${fr(needed)} to<br><span>claim your reward.</span>`;
+    $('lede').textContent = `The ${FREE_SPOTS} instant free spots are gone, but you can still get 3 months free. They unlock when ${needed} ${fr(needed)} join with your link.`;
+    steps[1].innerHTML = `<b>${needed} ${fr(needed)} sign up</b> for the launch list with it.`;
   }
   if (wasUnlocked === false && unlocked) {
     $('reward').classList.add('pop');

@@ -22,8 +22,8 @@
   <section class="hero">
     <div class="pip mood-cheer inv-pip" id="pip" aria-hidden="true"></div>
     <p class="kicker" id="kicker">You're on the list</p>
-    <h1 id="title">Invite a friend to<br><span>claim your reward.</span></h1>
-    <p class="lede" id="lede">Your 3 free months are saved. They unlock when one friend joins with your link.</p>
+    <h1 id="title">Invite 3 friends to<br><span>claim your reward.</span></h1>
+    <p class="lede" id="lede">Your 3 free months unlock when 3 friends join with your link.</p>
   </section>
 
   <section class="card inv" id="main">
@@ -31,13 +31,13 @@
       <div class="reward-ic" id="reward-ic">🔒</div>
       <div>
         <b id="reward-title">3 months of Dojo Pro</b>
-        <span id="reward-sub">Locked: invite 1 friend to claim it</span>
+        <span id="reward-sub">Locked: invite 3 friends to claim it</span>
       </div>
     </div>
 
-    <div class="friends">
+    <div class="friends" id="friends">
       <div class="slots" id="slots"></div>
-      <p id="friends-text">0 of 1 friend joined</p>
+      <p id="friends-text">0 of 3 friends joined</p>
     </div>
 
     <label class="field">
@@ -55,19 +55,19 @@
       <a class="btn ghost" id="mail" href="#">Email</a>
     </div>
 
-    <ol class="steps">
-      <li><b>Send your link</b> to a friend who'd love mahjong.</li>
-      <li><b>They sign up</b> for the launch list with it.</li>
+    <ol class="steps" id="steps">
+      <li><b>Send your link</b> to friends who'd love mahjong.</li>
+      <li><b>3 friends sign up</b> for the launch list with it.</li>
       <li><b>Your 3 months unlock.</b> We'll email your code on launch day.</li>
     </ol>
 
-    <p class="fine" id="check">We check for your friend automatically. <a href="#" id="refresh">Check now</a></p>
+    <p class="fine" id="check">We check for your friends automatically. <a href="#" id="refresh">Check now</a></p>
   </section>
 
   <section class="card hidden" id="nosignup">
     <div class="done">
       <h2>Save your spot first</h2>
-      <p>Sign up for the launch list, then come back here to invite a friend.</p>
+      <p>Sign up for the launch list, then come back here to invite friends.</p>
       <a class="btn" href="./">Join the launch list</a>
     </div>
   </section>
@@ -75,7 +75,7 @@
   <p class="cd-mini" id="cd-mini"></p>
 
   <footer class="foot">
-    <p>The first 100 signups who invite a friend get 3 months of Dojo Pro free, sent as an App Store offer code to the email you signed up with. iPhone only at launch.</p>
+    <p>The first 100 signups get 3 months of Dojo Pro free. After that, signups who invite 3 friends get 3 months free too. Codes are sent as App Store offer codes to the email you signed up with. iPhone only at launch.</p>
     <p>© Mahjong Dojo · <a href="./">Launch list</a> · <a href="../privacy.html">Privacy</a></p>
   </footer>
 </main>

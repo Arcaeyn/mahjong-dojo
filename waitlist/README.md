@@ -25,17 +25,22 @@ If you change the script later, use **Deploy → Manage deployments → Edit →
 - `APP_STORE_URL`: once you add the App Store link, the page shows a "Get it on the App Store" button after the countdown ends.
 - `FREE_SPOTS` is set to 100. If you change it, change it in `apps-script.gs` too.
 
-## Invite a friend
+## Invite friends
 
-After signing up, people go to `invite.html`, where they get their own invite link (`.../waitlist/?i=CODE`). The first 100 signups hold a free spot, and they claim it once one friend signs up with their link. The invite page checks every 15 seconds and unlocks live.
+After signing up, people go to `invite.html`, where they get their own invite link (`.../waitlist/?i=CODE`).
+
+- **The first 100 signups** get the 3 free months right away.
+- **Everyone after that** gets them once 3 friends sign up with their link. The invite page checks every 15 seconds and unlocks live.
+
+Everyone is saved to the sheet when they sign up, whether or not they unlock the reward.
 
 In the sheet:
 - **Invite code** is each person's code.
 - **Invited by** is the code of the friend who sent them.
 - **Friends joined** counts their invites.
-- **Reward** is `YES` once they've claimed the free months.
+- **Reward** is `YES` for people who get the free months, and blank for people who don't.
 
-To ask for more than one friend, change `FRIENDS_NEEDED` in `apps-script.gs` and deploy a new version.
+To change how many friends are needed, change `FRIENDS_NEEDED` in `apps-script.gs` and deploy a new version.
 
 ## Tracking where signups come from
 

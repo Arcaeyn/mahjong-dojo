@@ -3,12 +3,12 @@
 // Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
 // After changing this file: Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy.
 //
-// Invite rule: the first 100 signups hold a free spot. They claim it (Reward = YES)
-// once one friend signs up with their invite link.
+// Reward rule: the first 100 signups get 3 months free right away (Reward = YES).
+// Everyone after that gets it once 3 friends sign up with their invite link.
 
 const SHEET_NAME = 'Signups';
 const FREE_SPOTS = 100;
-const FRIENDS_NEEDED = 1;
+const FRIENDS_NEEDED = 3; // for signups after the first 100
 const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone', 'Invite code', 'Invited by', 'Friends joined', 'Reward'];
 // Columns (1-based)
 const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11 };
@@ -60,8 +60,9 @@ function cleanCode_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]
 function status_(row) {
   const pos = Number(row[C.pos - 1]) || 0;
   const friends = Number(row[C.friends - 1]) || 0;
-  return { position: pos, code: String(row[C.code - 1]), friends, needed: FRIENDS_NEEDED,
-    freeSpot: pos > 0 && pos <= FREE_SPOTS, unlocked: pos > 0 && pos <= FREE_SPOTS && friends >= FRIENDS_NEEDED };
+  const freeSpot = pos > 0 && pos <= FREE_SPOTS;
+  return { position: pos, code: String(row[C.code - 1]), friends, needed: freeSpot ? 0 : FRIENDS_NEEDED,
+    freeSpot, unlocked: freeSpot || (pos > 0 && friends >= FRIENDS_NEEDED) };
 }
 
 // GET: signup count (for the "spots left" bar). With ?code=XXXXXX it also returns that person's invite status.
@@ -113,14 +114,14 @@ function doPost(e) {
         const friends = (Number(rows[j][C.friends - 1]) || 0) + 1;
         sh.getRange(j + 2, C.friends).setValue(friends);
         const pos = Number(rows[j][C.pos - 1]) || 0;
-        if (pos <= FREE_SPOTS && friends >= FRIENDS_NEEDED) sh.getRange(j + 2, C.reward).setValue('YES');
+        if (pos > FREE_SPOTS && friends >= FRIENDS_NEEDED) sh.getRange(j + 2, C.reward).setValue('YES');
       }
     }
 
     const pos = n + 1;
     const code = newCode_(rows);
     const row = [new Date(), clean_(email, 200), clean_(d.name, 80), pos, pos <= FREE_SPOTS ? 'YES' : '',
-      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, ''];
+      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, pos <= FREE_SPOTS ? 'YES' : ''];
     sh.appendRow(row);
     return json_(Object.assign({ ok: true, count: pos }, status_(row)));
   } finally {

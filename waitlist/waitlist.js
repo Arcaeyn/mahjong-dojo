@@ -70,7 +70,7 @@ function showSpots(count) {
   requestAnimationFrame(() => { $('spots-fill').style.width = `${Math.min(100, (count / FREE_SPOTS) * 100)}%`; });
   $('spots-text').innerHTML = left > 0
     ? `<b>${left}</b> of ${FREE_SPOTS} free spots left`
-    : `All ${FREE_SPOTS} free spots are taken. Join to hear the moment it drops.`;
+    : `All ${FREE_SPOTS} instant spots are taken. Sign up and invite 3 friends to still get 3 months free.`;
 }
 if (ENDPOINT) {
   fetch(ENDPOINT).then(r => r.json()).then(d => d && d.ok && showSpots(d.count)).catch(() => {});
@@ -139,7 +139,7 @@ $('form').addEventListener('submit', async e => {
 
 $('share').addEventListener('click', async () => {
   const url = location.origin + location.pathname;
-  const text = 'Mahjong Dojo drops Tuesday. The first 100 signups get 3 months free.';
+  const text = 'Mahjong Dojo drops Tuesday. Sign up to get 3 months free.';
   if (navigator.share) { try { await navigator.share({ title: 'Mahjong Dojo', text, url }); } catch { /* cancelled */ } return; }
   try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copied!'; } catch { prompt('Copy this link:', url); }
 });
