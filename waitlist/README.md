@@ -30,10 +30,12 @@ If you change the script later, use **Deploy → Manage deployments → Edit →
 After signing up, people go to `invite.html`, where they get their own invite link (`.../waitlist/?i=CODE`).
 
 - **Signups 1 to 100** got 3 months free right away.
-- **Signups 101 to 500** get 1 free month, but only after 3 friends sign up with their link. The invite page says this clearly and unlocks live.
+- **Signups 101 to 500** get 1 free month, but only after 3 friends sign up with their link **and confirm their email**. The invite page says this clearly and unlocks live.
 - **After 500**, people are still saved to the list, with no free month.
 
 Everyone is saved to the sheet when they sign up, whether or not they get a reward.
+
+**Stopping fake signups:** anyone who joins through a friend's link gets an email with a confirm link (`verify.html`). Their friend only gets credit once they tap it, so made-up emails never count. `you+1@gmail.com` and `y.o.u@gmail.com` count as the same person as `you@gmail.com`, and throwaway email sites are blocked. The emails are sent from the Google account that owns the sheet, which can send about 100 a day. Any extra emails wait and go out every 15 minutes once more can be sent.
 
 In the sheet:
 - **Invite code** is each person's code.

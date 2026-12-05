@@ -87,7 +87,7 @@ const invite = (params.get('i') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').s
 const source = (params.get('ref') || params.get('utm_source') || (invite ? 'invite' : '') || (document.referrer ? new URL(document.referrer).hostname : '') || 'direct').slice(0, 80);
 if (invite) {
   $('kicker').textContent = 'A friend invited you!';
-  $('signup-note').textContent = 'Your friend sent you here. Sign up to save your spot.';
+  $('signup-note').textContent = 'Your friend sent you here. Sign up, then confirm your email so they get credit.';
   $('signup-note').classList.remove('hidden');
 }
 const toInvitePage = () => location.assign('invite.html');

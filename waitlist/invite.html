@@ -27,9 +27,15 @@
   </section>
 
   <section class="card inv" id="main">
+    <div class="confirm hidden" id="confirm">
+      <b>📧 Check your inbox</b>
+      <span>We sent you a link. Confirm your email so the friend who invited you gets credit.</span>
+      <button type="button" id="resend">Didn't get it? Send again</button>
+    </div>
+
     <div class="must" id="must">
       <b>⚠️ Your free month isn't claimed yet</b>
-      <span>It only unlocks after <u>3 friends sign up</u> with your invite link below. Until then, it's on hold.</span>
+      <span>It only unlocks after <u>3 friends sign up</u> with your invite link below <u>and confirm their email</u>. Until then, it's on hold.</span>
     </div>
 
     <div class="reward" id="reward">
@@ -42,7 +48,8 @@
 
     <div class="friends" id="friends">
       <div class="slots" id="slots"></div>
-      <p id="friends-text">0 of 3 friends joined</p>
+      <p id="friends-text">0 of 3 friends confirmed</p>
+      <p class="waiting hidden" id="waiting"></p>
     </div>
 
     <label class="field">
@@ -62,7 +69,7 @@
 
     <ol class="steps" id="steps">
       <li><b>Send your link</b> to friends who'd love mahjong.</li>
-      <li><b>3 friends sign up</b> for the launch list with it.</li>
+      <li><b>3 friends sign up</b> with it and tap the confirm link we email them.</li>
       <li><b>Your free month unlocks.</b> We'll email your code on launch day.</li>
       <li><b>Your friends get theirs too</b> once they each bring 3 friends.</li>
     </ol>

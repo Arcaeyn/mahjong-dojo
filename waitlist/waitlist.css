@@ -173,3 +173,12 @@ form { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
 .must b { display: block; font-size: 17px; font-weight: 900; color: #B93338; }
 .must span { display: block; margin-top: 4px; font-size: 15px; line-height: 1.4; font-weight: 700; }
 .must u { text-decoration-thickness: 2px; text-underline-offset: 2px; }
+
+/* "confirm your email" banner and waiting-friends note */
+.confirm { margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; background: #E3F0FF; border: 2px solid #B7D4F7; color: #1F4E86; }
+.confirm b { display: block; font-size: 17px; font-weight: 900; }
+.confirm span { display: block; margin-top: 4px; font-size: 15px; line-height: 1.4; font-weight: 700; }
+.confirm button { margin-top: 10px; padding: 8px 14px; border: 0; border-radius: 12px; cursor: pointer; font: 800 14px var(--font); color: #1F4E86; background: #fff; }
+.confirm button[disabled] { opacity: .7; cursor: default; }
+.friends .waiting { margin-top: 6px; font-size: 14px; color: #B07A00; font-weight: 800; }
+.verify .done { padding: 10px 0 6px; }
