@@ -65,20 +65,9 @@ function setup() {
   render(me);
   check();
   // Keep checking while the page is open, so the reward unlocks live.
-  const live = () => !me.unlocked || me.mustConfirm;
-  setInterval(() => { if (!document.hidden && live()) check(); }, 15000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && live()) check(); });
+  setInterval(() => { if (!document.hidden && !me.unlocked) check(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !me.unlocked) check(); });
   $('refresh').addEventListener('click', e => { e.preventDefault(); check(true); });
-  $('resend').addEventListener('click', async () => {
-    const b = $('resend');
-    b.disabled = true; b.textContent = 'Sending…';
-    try {
-      const d = await (await fetch(`${ENDPOINT}?resend=${encodeURIComponent(me.code)}`)).json();
-      b.textContent = d.resent === true ? 'Sent! Check your inbox and spam folder.' : d.resent === 'wait' ? 'Just sent. Give it a minute.' : 'Try again in a bit.';
-      if (d.mustConfirm === false) { me.mustConfirm = false; render(me); }
-    } catch { b.textContent = 'Try again in a bit.'; }
-    setTimeout(() => { b.disabled = false; b.textContent = "Didn't get it? Send again"; }, 60000);
-  });
 }
 
 async function check(manual) {
@@ -88,7 +77,7 @@ async function check(manual) {
     const r = await fetch(`${ENDPOINT}?code=${encodeURIComponent(me.code)}`);
     const d = await r.json();
     if (d && d.ok && d.code) {
-      me = { ...me, position: d.position, friends: d.friends, waiting: d.waiting, needed: d.needed, tier: d.tier, months: d.months, freeSpot: d.freeSpot, unlocked: d.unlocked, mustConfirm: d.mustConfirm };
+      me = { ...me, position: d.position, friends: d.friends, needed: d.needed, tier: d.tier, months: d.months, freeSpot: d.freeSpot, unlocked: d.unlocked };
       try { localStorage.setItem(STORE_KEY, JSON.stringify(me)); } catch { /* ignore */ }
       render(me);
     }
@@ -115,12 +104,8 @@ function render(s) {
   $('friends').classList.toggle('hidden', tier !== 'promo');
   $('slots').innerHTML = Array.from({ length: Math.max(needed, Math.min(friends, 5)) }, (_, i) =>
     i < friends ? `<div class="slot on">${tileSVG(35, false, false, true)}</div>` : '<div class="slot">?</div>').join('');
-  $('friends-text').innerHTML = `<b>${Math.min(friends, needed)} of ${needed}</b> ${fr(needed)} confirmed` +
+  $('friends-text').innerHTML = `<b>${Math.min(friends, needed)} of ${needed}</b> ${fr(needed)} signed up` +
     (friends > needed ? ` · ${friends} total` : '');
-  const waiting = s.waiting || 0;
-  $('waiting').classList.toggle('hidden', !waiting || unlocked);
-  $('waiting').textContent = `${waiting} more signed up but ${waiting === 1 ? "hasn't" : "haven't"} confirmed their email yet. Remind them to tap the link we sent!`;
-  $('confirm').classList.toggle('hidden', !s.mustConfirm);
 
   $('must').classList.toggle('hidden', !(tier === 'promo' && !unlocked));
   $('reward').classList.toggle('on', unlocked);
@@ -144,7 +129,7 @@ function render(s) {
   } else if (unlocked) {
     $('reward-ic').textContent = '🎁';
     $('reward-title').textContent = 'Your free month: claimed!';
-    $('reward-sub').textContent = `Your ${needed} ${fr(needed)} confirmed. We'll email your code on launch day.`;
+    $('reward-sub').textContent = `Your ${needed} ${fr(needed)} signed up. We'll email your code on launch day.`;
     $('kicker').textContent = 'Gift claimed';
     $('title').innerHTML = 'You did it!<br><span>Your free month is yours.</span>';
     $('lede').textContent = 'Keep sharing. Your friends can claim their free month the same way.';
@@ -155,7 +140,7 @@ function render(s) {
     $('reward-sub').textContent = friends ? `On hold: ${left} more ${fr(left)} to go` : `On hold: needs ${needed} ${fr(needed)} to sign up`;
     $('kicker').textContent = `${pos} · Step 2 of 2`;
     $('title').innerHTML = friends ? `${left} more ${fr(left)} to<br><span>claim your free month.</span>` : 'One more step to<br><span>claim your free month.</span>';
-    $('lede').textContent = `Your spot is saved. Now get ${needed} ${fr(needed)} to sign up with your link and confirm their email, and your free month unlocks.`;
+    $('lede').textContent = `Your spot is saved. Now get ${needed} ${fr(needed)} to sign up with your link, and your free month unlocks.`;
   }
   if (wasUnlocked === false && unlocked) {
     $('reward').classList.add('pop');
