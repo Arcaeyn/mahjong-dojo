@@ -27,9 +27,16 @@ $('ic3').innerHTML = tileSVG(34, false, false, true);
 });
 
 // ---------- gift countdown ----------
-// The gift timer starts fresh at a random 10 to 20 minutes every time the page opens.
+// Each visitor gets their own gift window of 10 to 20 minutes, starting the first time they open the page.
+// It's saved on this device, so reloading doesn't restart it. When it runs out, the gift closes on this page.
+const GIFT_KEY = 'mj.gift';
 const GIFT_MIN_MS = 10 * 60e3, GIFT_MAX_MS = 20 * 60e3;
-const giftEnds = Date.now() + GIFT_MIN_MS + Math.floor(Math.random() * (GIFT_MAX_MS - GIFT_MIN_MS + 1));
+let giftEnds = 0;
+try { giftEnds = Number(localStorage.getItem(GIFT_KEY)) || 0; } catch { /* ignore */ }
+if (!giftEnds) {
+  giftEnds = Date.now() + GIFT_MIN_MS + Math.floor(Math.random() * (GIFT_MAX_MS - GIFT_MIN_MS + 1));
+  try { localStorage.setItem(GIFT_KEY, String(giftEnds)); } catch { /* ignore */ }
+}
 
 const dayName = LAUNCH.toLocaleDateString(undefined, { weekday: 'long' });
 const launched = () => Date.now() >= LAUNCH;
