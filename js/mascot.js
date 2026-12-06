@@ -1,6 +1,6 @@
 // "Pip": the dojo's mascot. An ivory mahjong tile with a jade back, a red training headband,
 // and a face that reacts. Pure SVG + CSS animation (see .pip rules in style.css).
-// Moods: happy, cheer, think, sad, wave, sleepy.
+// Moods: happy, cheer, think, sad, wave, sleepy. Pass { hat: true } for a Christmas hat.
 
 import { h } from './dom.js';
 import { sfx } from './fx.js';
@@ -40,7 +40,7 @@ function mouth(mood) {
   }
 }
 
-export function mascotSVG(mood = 'happy', size = 120) {
+export function mascotSVG(mood = 'happy', size = 120, { hat = false } = {}) {
   const id = 'pip' + (++uid);
   const brows = mood === 'sad'
     ? `<rect x="32.5" y="38.8" width="9" height="2.4" rx="1.2" fill="${INK}" transform="rotate(-18 37 40)"/><rect x="58.5" y="38.8" width="9" height="2.4" rx="1.2" fill="${INK}" transform="rotate(18 63 40)"/>`
@@ -66,6 +66,7 @@ export function mascotSVG(mood = 'happy', size = 120) {
       <circle cx="89" cy="27" r="4.5" fill="#B93338"/>
       <path class="pip-tail" d="M88 22.6Q97 18 106 21L103.3 29Q97 27 88 27.4Z" fill="#E5484D"/>
       <g transform="rotate(28 95 33)"><path class="pip-tail b" d="M87 31Q95 27 103 30L100.6 37Q95 35 87 35Z" fill="#B93338"/></g>
+      ${hat ? `<g class="pip-hat"><path d="M17 15C21-10 48-26 72-21C86-18 94-7 97 6L89 8C86 0 81-6 75-7C80 1 83 8 83 15Z" fill="#E5484D"/><path d="M30 2C38-12 54-19 68-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="4" stroke-linecap="round"/><rect x="10" y="7" width="80" height="14" rx="7" fill="#FFFFFF"/><rect x="10" y="15" width="80" height="6" rx="3" fill="#E9ECEF"/><circle cx="94" cy="9" r="7" fill="#FFFFFF"/><circle cx="96" cy="11" r="3.5" fill="#E9ECEF"/></g>` : ''}
       ${eyes(mood)}${brows}
       <ellipse cx="27" cy="60" rx="5" ry="3" fill="rgba(255,143,160,.45)"/><ellipse cx="73" cy="60" rx="5" ry="3" fill="rgba(255,143,160,.45)"/>
       ${mouth(mood)}

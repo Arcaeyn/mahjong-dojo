@@ -15,8 +15,8 @@ const tile = (t, cls = 't') => { const d = document.createElement('div'); d.clas
   el.style.setProperty('--k', k); el.style.setProperty('--a', Math.abs(k)); el.style.setProperty('--i', i);
   $('fan').append(el);
 });
-$('pip').innerHTML = mascotSVG('wave', 120);
-$('pip2').innerHTML = mascotSVG('cheer', 110);
+$('pip').innerHTML = mascotSVG('wave', 120, { hat: true });
+$('pip2').innerHTML = mascotSVG('cheer', 110, { hat: true });
 $('ic1').innerHTML = tileSVG(9, false, false, true);
 $('ic2').innerHTML = tileSVG(35, false, false, true);
 $('ic3').innerHTML = tileSVG(34, false, false, true);
@@ -26,9 +26,26 @@ $('ic3').innerHTML = tileSVG(34, false, false, true);
   $('scatter').append(el);
 });
 
-// ---------- countdown ----------
-const dayName = LAUNCH.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-$('cd-label').textContent = `Dropping ${dayName}`;
+// ---------- gift countdown ----------
+// Each visitor gets their own gift window of 10 to 20 minutes, starting the first time they open the page.
+// It's saved on this device, so reloading doesn't restart it. When it runs out, the gift closes on this page.
+const GIFT_KEY = 'mj.gift';
+const GIFT_MIN_MS = 10 * 60e3, GIFT_MAX_MS = 20 * 60e3;
+let giftEnds = 0;
+try { giftEnds = Number(localStorage.getItem(GIFT_KEY)) || 0; } catch { /* ignore */ }
+if (!giftEnds) {
+  giftEnds = Date.now() + GIFT_MIN_MS + Math.floor(Math.random() * (GIFT_MAX_MS - GIFT_MIN_MS + 1));
+  try { localStorage.setItem(GIFT_KEY, String(giftEnds)); } catch { /* ignore */ }
+}
+
+const dayName = LAUNCH.toLocaleDateString(undefined, { weekday: 'long' });
+const launched = () => Date.now() >= LAUNCH;
+$('kicker').textContent = launched() ? 'Out now' : `On the App Store ${dayName}`;
+if (launched() && APP_STORE_URL) {
+  $('store-link').href = APP_STORE_URL;
+  $('store-link').classList.remove('hidden');
+}
+
 const pad = n => String(n).padStart(2, '0');
 const last = {};
 function setNum(id, v) {
@@ -40,27 +57,28 @@ function setNum(id, v) {
   tileEl.classList.remove('tick'); void tileEl.offsetWidth; tileEl.classList.add('tick');
 }
 function tick() {
-  const ms = LAUNCH - Date.now();
+  const ms = giftEnds - Date.now();
   if (ms <= 0) {
     $('cd-row').classList.add('hidden');
-    $('kicker').textContent = 'Out now';
-    if (APP_STORE_URL) {
-      $('cd-label').textContent = "It's here!";
-      $('store-link').href = APP_STORE_URL;
-      $('store-link').classList.remove('hidden');
-    } else {
-      $('cd-label').textContent = 'Launching today!';
-    }
+    $('cd-label').textContent = 'Your gift window has closed';
+    $('offer-title').textContent = 'This gift has expired.';
+    $('offer-sub').textContent = "You can still join the launch list. We'll tell you the moment it drops.";
     return;
   }
-  const s = Math.floor(ms / 1000);
-  setNum('cd-d', String(Math.floor(s / 86400)));
-  setNum('cd-h', pad(Math.floor(s / 3600) % 24));
-  setNum('cd-m', pad(Math.floor(s / 60) % 60));
+  const s = Math.ceil(ms / 1000);
+  setNum('cd-m', pad(Math.floor(s / 60)));
   setNum('cd-s', pad(s % 60));
   setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
 }
 tick();
+
+// ---------- screenshots ----------
+const shots = $('shots');
+const dots = [...$('shots-dots').children];
+shots.addEventListener('scroll', () => {
+  const i = Math.round(shots.scrollLeft / (shots.scrollWidth / dots.length));
+  dots.forEach((d, j) => d.classList.toggle('on', j === i));
+}, { passive: true });
 
 // ---------- free spots ----------
 function showSpots(count) {

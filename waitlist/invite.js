@@ -7,7 +7,7 @@ import { ENDPOINT, LAUNCH, STORE_KEY, FREE_SPOTS, FOUNDER_SPOTS, FRIENDS_NEEDED 
 const $ = id => document.getElementById(id);
 
 // ---------- artwork ----------
-$('pip').innerHTML = mascotSVG('cheer', 110);
+$('pip').innerHTML = mascotSVG('cheer', 110, { hat: true });
 [[6, 12, -18, 31], [88, 6, 14, 13], [2, 52, 10, 22], [92, 46, -12, 33], [10, 88, 16, 4], [84, 90, -20, 27]].forEach(([x, y, r, t]) => {
   const el = document.createElement('div');
   el.className = 't';
