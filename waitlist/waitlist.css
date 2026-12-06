@@ -44,8 +44,8 @@ h1 span { color: #FFE38A; }
 .lede { margin: 0 auto; max-width: 420px; font-size: 17px; line-height: 1.4; color: rgba(255,255,255,.9); }
 
 /* app screenshots, swipeable */
-.shots { margin: 22px -20px 0; }
-.shots-row { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 20px 14px;
+.shots { margin: 26px -20px 0; }
+.shots-row { position: relative; display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 20px 14px;
   scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .shots-row::-webkit-scrollbar { display: none; }
 .shots-row img { flex: none; width: min(50%, 220px); height: auto; aspect-ratio: 1320 / 2868; border-radius: 24px; scroll-snap-align: center;
@@ -57,7 +57,7 @@ h1 span { color: #FFE38A; }
 .shots-dots i.on { width: 22px; background: #fff; }
 
 /* countdown, drawn as mahjong tiles */
-.countdown { text-align: center; margin: 22px 0 22px; }
+.countdown { text-align: center; margin: 18px 0 14px; }
 .cd-label { margin: 0 0 14px; font-size: 18px; font-weight: 900; }
 .cd-row { display: flex; justify-content: center; gap: 10px; }
 .cd-tile { flex: 1; max-width: 120px; aspect-ratio: 60 / 66; border-radius: 16px; background: var(--ivory); color: var(--ink);
@@ -186,3 +186,39 @@ form { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
 .must b { display: block; font-size: 17px; font-weight: 900; color: #B93338; }
 .must span { display: block; margin-top: 4px; font-size: 15px; line-height: 1.4; font-weight: 700; }
 .must u { text-decoration-thickness: 2px; text-underline-offset: 2px; }
+
+/* compact top: Pip and the headline side by side, then the gift timer, so the signup form is on the first screen */
+.hero { text-align: left; padding-top: 10px; }
+.hero-row { display: flex; align-items: center; gap: 14px; }
+.hero-art { position: relative; flex: none; width: 116px; height: 132px; }
+.hero-art .fan { position: absolute; inset: 0 0 auto; height: 70px; }
+.hero-art .fan .t { top: 4px; width: 34px; transform: translateX(calc(var(--k) * 19px)) translateY(calc(var(--a) * 6px)) rotate(calc(var(--k) * 12deg)); }
+.hero .hero-art .pip { position: absolute; left: 50%; bottom: 0; width: 84px; margin: 0 0 0 -42px; }
+.hero-text { min-width: 0; }
+.hero .kicker { margin: 0 0 6px; padding: 5px 10px; font-size: 10.5px; letter-spacing: .6px; white-space: nowrap; }
+.hero h1 { margin: 0; font-size: clamp(34px, 10vw, 46px); }
+.hero .lede { margin: 10px 0 0; max-width: none; font-size: 16px; }
+
+.countdown { margin: 14px 0 16px; }
+.cd-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 18px; border-radius: 22px; background: rgba(255,255,255,.16); }
+.cd-box .cd-label { margin: 0; text-align: left; font-size: 19px; line-height: 1.2; }
+.cd-box .cd-row { gap: 8px; }
+.cd-box .cd-tile { flex: none; width: 78px; max-width: none; border-radius: 14px; margin-bottom: 8px;
+  box-shadow: inset 0 0 0 2px #efe5cf, 0 4px 0 #d9cdb2, 0 8px 0 #127a60, 0 12px 16px rgba(0,0,0,.18); }
+.cd-box .cd-tile b { font-size: 36px; }
+.cd-box .cd-tile span { margin-top: 2px; font-size: 11px; }
+
+/* last 5 minutes of the gift timer */
+.cd-box.hurry { background: rgba(229,72,77,.92); animation: hurry 1s ease-in-out infinite; }
+.cd-box.hurry .cd-tile b { color: var(--red); }
+@keyframes hurry { 50% { transform: scale(1.03); box-shadow: 0 0 0 6px rgba(229,72,77,.35); } }
+
+/* sticky "Claim my gift" button on phones */
+.sticky-cta { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); width: auto;
+  height: 56px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--ink); background: #FFE38A; box-shadow: 0 5px 0 var(--gold-d), 0 10px 18px rgba(0,0,0,.16); animation: cta-in .35s var(--spring); }
+.sticky-cta:active { box-shadow: 0 2px 0 var(--gold-d); }
+@keyframes cta-in { from { transform: translateY(120%); } }
+@media (min-width: 700px) { .sticky-cta { display: none !important; } }
+
+@media (max-width: 699px) { .wrap { padding-bottom: calc(110px + env(safe-area-inset-bottom)); } }

@@ -60,12 +60,15 @@ function tick() {
   const ms = giftEnds - Date.now();
   if (ms <= 0) {
     $('cd-row').classList.add('hidden');
+    $('cd-box').classList.remove('hurry');
     $('cd-label').textContent = 'Your gift window has closed';
     $('offer-title').textContent = 'This gift has expired.';
     $('offer-sub').textContent = "You can still join the launch list. We'll tell you the moment it drops.";
     return;
   }
   const s = Math.ceil(ms / 1000);
+  // Last 5 minutes: the timer turns red and pulses.
+  $('cd-box').classList.toggle('hurry', ms <= 5 * 60e3);
   setNum('cd-m', pad(Math.floor(s / 60)));
   setNum('cd-s', pad(s % 60));
   setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
@@ -75,6 +78,13 @@ tick();
 // ---------- screenshots ----------
 const shots = $('shots');
 const dots = [...$('shots-dots').children];
+// Start on the second screenshot, so there's one peeking in on each side.
+function centerShot(i) {
+  const img = shots.children[i];
+  shots.scrollLeft = img.offsetLeft - (shots.clientWidth - img.offsetWidth) / 2;
+  dots.forEach((d, j) => d.classList.toggle('on', j === i));
+}
+requestAnimationFrame(() => centerShot(1));
 shots.addEventListener('scroll', () => {
   const i = Math.round(shots.scrollLeft / (shots.scrollWidth / dots.length));
   dots.forEach((d, j) => d.classList.toggle('on', j === i));
@@ -153,7 +163,7 @@ $('form').addEventListener('submit', async e => {
     if (typeof d.count === 'number') showSpots(d.count);
   } catch (err) {
     fail(err.message === 'bad_email' ? 'Please enter a valid email address.' : 'Something went wrong. Please try again.');
-    btn.disabled = false; btn.textContent = 'Save my spot';
+    btn.disabled = false; btn.textContent = 'Claim my free month';
   }
 });
 
@@ -163,3 +173,17 @@ $('share').addEventListener('click', async () => {
   if (navigator.share) { try { await navigator.share({ title: 'Mahjong Dojo', text, url }); } catch { /* cancelled */ } return; }
   try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copied!'; } catch { prompt('Copy this link:', url); }
 });
+
+// ---------- sticky "Claim my gift" button (phones) ----------
+// Shows while the signup form is off screen, and jumps back to the email field.
+const cta = $('sticky-cta');
+let formOnScreen = true;
+const updateCta = () => cta.classList.toggle('hidden', formOnScreen || $('form').classList.contains('hidden'));
+new IntersectionObserver(([e]) => { formOnScreen = e.isIntersecting; updateCta(); }).observe($('form'));
+cta.addEventListener('click', e => {
+  e.preventDefault();
+  const email = $('form').email;
+  email.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => email.focus({ preventScroll: true }), 400);
+});
+
