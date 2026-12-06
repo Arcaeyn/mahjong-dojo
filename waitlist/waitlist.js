@@ -3,6 +3,7 @@
 import { tileSVG } from '../js/tiles.js';
 import { mascotSVG } from '../js/mascot.js';
 // Settings (signup URL, launch time, App Store link) live in config.js.
+import { logVisit } from './ab.js';
 import { ENDPOINT, LAUNCH, APP_STORE_URL, FREE_SPOTS, FRIENDS_NEEDED, STORE_KEY } from './config.js';
 
 const $ = id => document.getElementById(id);
@@ -128,11 +129,15 @@ function showDone({ position, already }) {
   $('done-text').innerHTML = `You're ${pos || 'in'}${pos ? ' on the list' : ''}. We'll email you the moment Mahjong Dojo drops.`;
 }
 
+let signedUp = false;
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+  signedUp = !!(saved && (saved.code || saved.position));
   if (saved && saved.code) toInvitePage();
   else if (saved && saved.position) showDone({ position: saved.position, already: true });
 } catch { /* ignore */ }
+// A/B test: count this visit for the "new" page (people who already signed up aren't counted).
+if (!signedUp) logVisit('new', source);
 
 function fail(msg) {
   $('err').textContent = msg;
@@ -153,7 +158,7 @@ $('form').addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = 'Saving your spot…';
   try {
     // text/plain keeps this a "simple" request, which Apps Script accepts without a CORS preflight.
-    const r = await fetch(ENDPOINT, { method: 'POST', body: JSON.stringify({ email, name: f.name.value.trim(), phone, website: f.website.value, source, invite }) });
+    const r = await fetch(ENDPOINT, { method: 'POST', body: JSON.stringify({ email, name: f.name.value.trim(), phone, website: f.website.value, source, invite, variant: 'new' }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.error || 'failed');
     try { localStorage.setItem(STORE_KEY, JSON.stringify(d)); } catch { /* ignore */ }

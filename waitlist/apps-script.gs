@@ -13,9 +13,11 @@ const SHEET_NAME = 'Signups';
 const FOUNDER_SPOTS = 100, FOUNDER_MONTHS = 3;
 const PROMO_SPOTS = 500, PROMO_MONTHS = 1;
 const FRIENDS_NEEDED = 3;
-const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone', 'Invite code', 'Invited by', 'Friends joined', 'Reward', 'Free months'];
+const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source', 'Phone', 'Invite code', 'Invited by', 'Friends joined', 'Reward', 'Free months', 'Page'];
 // Columns (1-based)
-const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11, months: 12 };
+const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11, months: 12, page: 13 };
+// A/B test: one row per first visit, with the page version ('new' or 'old') the visitor saw.
+const VISITS_SHEET = 'AB test visits';
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -72,8 +74,21 @@ function status_(row) {
     freeSpot: tier === 'founder', unlocked };
 }
 
+// A/B test results: visits and new signups for each page version.
+function abStats_() {
+  const out = {};
+  const add = (page, key) => { page = String(page || ''); if (!page) return; out[page] = out[page] || { visits: 0, signups: 0 }; out[page][key]++; };
+  const vs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(VISITS_SHEET);
+  if (vs && vs.getLastRow() > 1) vs.getRange(2, 2, vs.getLastRow() - 1, 1).getValues().forEach(r => add(r[0], 'visits'));
+  rows_(sheet_()).forEach(r => add(r[C.page - 1], 'signups'));
+  Object.keys(out).forEach(k => { out[k].rate = out[k].visits ? Math.round(out[k].signups / out[k].visits * 1000) / 10 : 0; });
+  return out;
+}
+
 // GET: signup count (for the "spots left" bar). With ?code=XXXXXX it also returns that person's invite status.
+// With ?ab=1 it also returns the A/B test results.
 function doGet(e) {
+  if (e && e.parameter && e.parameter.ab) return json_({ ok: true, ab: abStats_() });
   const sh = sheet_();
   const out = { ok: true, count: count_(sh) };
   const code = cleanCode_(e && e.parameter && e.parameter.code);
@@ -84,8 +99,18 @@ function doGet(e) {
   return json_(out);
 }
 
-// POST: add a signup. Body is JSON: { email, name, phone, source, invite, website }.
+// POST: add a signup. Body is JSON: { email, name, phone, source, invite, website, variant }.
+// A/B test visits are { type: 'visit', variant, source }.
 function doPost(e) {
+  let v = {};
+  try { v = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { v = {}; }
+  if (v.type === 'visit') {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let vs = ss.getSheetByName(VISITS_SHEET);
+    if (!vs) { vs = ss.insertSheet(VISITS_SHEET); vs.appendRow(['Time', 'Page', 'Source']); vs.setFrozenRows(1); }
+    vs.appendRow([new Date(), clean_(v.variant, 10), clean_(v.source, 80)]);
+    return json_({ ok: true });
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -131,7 +156,7 @@ function doPost(e) {
     const code = newCode_(rows);
     const founder = pos <= FOUNDER_SPOTS;
     const row = [new Date(), clean_(email, 200), clean_(d.name, 80), pos, founder ? 'YES' : '',
-      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, founder ? 'YES' : '', founder ? FOUNDER_MONTHS : ''];
+      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, founder ? 'YES' : '', founder ? FOUNDER_MONTHS : '', clean_(d.variant, 10)];
     sh.appendRow(row);
     return json_(Object.assign({ ok: true, count: pos }, status_(row)));
   } finally {

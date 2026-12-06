@@ -10,6 +10,12 @@
 <meta property="og:description" content="Learn mahjong in 5 minutes a day. The first 500 signups get a free month of Dojo Pro.">
 <meta property="og:type" content="website">
 <link rel="icon" href="../icon.svg">
+<script>
+// A/B test: half of new visitors see the earlier launch page (old.html). Each device keeps its version.
+(function () { try { var k = 'mj.ab', v = localStorage.getItem(k);
+  if (v !== 'new' && v !== 'old') { v = Math.random() < 0.5 ? 'new' : 'old'; localStorage.setItem(k, v); }
+  if (v === 'old') { sessionStorage.setItem('mj.ref', document.referrer); location.replace('old.html' + location.search + location.hash); } } catch (e) {} })();
+</script>
 <link rel="preload" href="../fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="waitlist.css">
 </head>

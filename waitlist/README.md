@@ -56,3 +56,15 @@ Send codes to everyone with `YES` in the **Reward** column, for the number in **
 2. On launch day, email each of them one code with this link: `https://apps.apple.com/redeem?ctx=offercodes&id=<APP_ID>&code=<CODE>`.
 
 Apple's offer codes only work once the app is live on the App Store.
+
+## A/B test: new page vs. the earlier launch page
+
+`index.html` is the "Claim your gift" page. `old.html` (with `old.js` and `old.css`) is the launch page from before 6 Dec 2026.
+The first time someone opens `/waitlist/`, they're given one of the two at random (50/50), and that device keeps the same one.
+
+- Each device's first visit is saved in the **AB test visits** tab (time, page, source).
+- Each signup's page is saved in the new **Page** column of **Signups** (`new` or `old`).
+- To see the results, open `<ENDPOINT>?ab=1`. It shows visits, signups and the signup rate (%) for each page.
+
+To end the test, delete the small A/B script near the top of `index.html` (everyone then gets the new page),
+or replace `index.html` with `old.html` if the old page wins.

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mahjong Dojo · Join the launch list</title>
+<meta name="description" content="Learn mahjong in 5 minutes a day. Mahjong Dojo launches on the App Store Tuesday. The first 500 signups get a free month of Dojo Pro.">
+<meta name="theme-color" content="#14A37F">
+<meta property="og:title" content="Mahjong Dojo is almost here">
+<meta property="og:description" content="Learn mahjong in 5 minutes a day. The first 500 signups get a free month of Dojo Pro.">
+<meta property="og:type" content="website">
+<link rel="icon" href="../icon.svg">
+<link rel="canonical" href="https://mahjongdojo.app/waitlist/">
+<link rel="preload" href="../fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="old.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><div id="scatter"></div></div>
+
+<main class="wrap">
+  <header class="brand">
+    <img src="../icon.svg" alt="" width="40" height="40">
+    <span>Mahjong Dojo</span>
+  </header>
+
+  <section class="hero">
+    <div class="fan" id="fan" aria-hidden="true"></div>
+    <div class="pip mood-wave" id="pip" aria-hidden="true"></div>
+    <p class="kicker" id="kicker">Coming to the App Store</p>
+    <h1>Learn mahjong in<br><span>5 minutes a day.</span></h1>
+    <p class="lede">Bite-size lessons, friendly practice games and a coach at your side. American Mah Jongg and Riichi.</p>
+  </section>
+
+  <section class="countdown" id="countdown" aria-live="polite">
+    <p class="cd-label" id="cd-label">Dropping Tuesday</p>
+    <div class="cd-row" id="cd-row">
+      <div class="cd-tile"><b id="cd-d">0</b><span>days</span></div>
+      <div class="cd-tile"><b id="cd-h">00</b><span>hours</span></div>
+      <div class="cd-tile"><b id="cd-m">00</b><span>mins</span></div>
+      <div class="cd-tile"><b id="cd-s">00</b><span>secs</span></div>
+    </div>
+    <a class="btn store hidden" id="store-link" href="#">Get it on the App Store</a>
+  </section>
+
+  <section class="card" id="signup">
+    <div class="offer">
+      <div class="offer-badge">🎁</div>
+      <div>
+        <b id="offer-title">The first 500 people get a free month of Dojo Pro.</b>
+        <span id="offer-sub">Sign up, then get 3 friends to join with your link to claim it.</span>
+      </div>
+    </div>
+
+    <div class="spots hidden" id="spots">
+      <div class="spots-bar"><i id="spots-fill"></i></div>
+      <p id="spots-text"></p>
+    </div>
+
+    <p class="note hidden" id="signup-note"></p>
+
+    <form id="form" novalidate>
+      <label class="field">
+        <span>First name <em>(optional)</em></span>
+        <input name="name" type="text" autocomplete="given-name" maxlength="80" placeholder="Your name">
+      </label>
+      <label class="field">
+        <span>Email</span>
+        <input name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200" placeholder="you@example.com">
+      </label>
+      <label class="field">
+        <span>Phone <em>(optional, for a launch-day text)</em></span>
+        <input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="(555) 123-4567">
+      </label>
+      <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="err hidden" id="err" role="alert"></p>
+      <button class="btn" id="submit" type="submit">Save my spot</button>
+      <p class="fine">We'll only contact you about the Mahjong Dojo launch and your free month. If you add your phone number, you agree to get a launch text from us. Reply STOP to opt out. Message and data rates may apply. <a href="../privacy.html">Privacy</a></p>
+    </form>
+
+    <div class="done hidden" id="done">
+      <div class="pip mood-cheer" id="pip2" aria-hidden="true"></div>
+      <h2 id="done-title">You're on the list!</h2>
+      <p id="done-text"></p>
+      <button class="btn ghost" id="share" type="button">Share with a friend</button>
+    </div>
+  </section>
+
+  <section class="feats">
+    <div class="feat"><div class="feat-ic" id="ic1"></div><b>Bite-size lessons</b><span>Tiles, the Charleston, Jokers and the card, one step at a time.</span></div>
+    <div class="feat"><div class="feat-ic" id="ic2"></div><b>Play real hands</b><span>Practice full games against friendly bots, with hints when you're stuck.</span></div>
+    <div class="feat"><div class="feat-ic" id="ic3"></div><b>No experience needed</b><span>Start from zero and be ready for game night in two weeks.</span></div>
+  </section>
+
+  <footer class="foot">
+    <p>Free offer: 1 month of Dojo Pro for the first 500 signups. To claim it, 3 friends must sign up with your invite link. Sent as an App Store offer code to the email you sign up with. iPhone only at launch.</p>
+    <p>© Mahjong Dojo · <a href="../privacy.html">Privacy</a></p>
+  </footer>
+</main>
+
+<script type="module" src="old.js"></script>
+</body>
+</html>
