@@ -1,7 +1,6 @@
-// A/B test between the new "Claim your gift" page (index.html, "new") and the earlier launch page (old.html, "old").
-// index.html sends half of new visitors to old.html, and each device keeps its version (localStorage "mj.ab").
-// Each page logs one visit per device, and signups carry the page's name, so the Google Sheet can compare
-// visits to signups for each version (see the "AB test" tab and apps-script.gs).
+// Visit counting for the launch page. Each page logs one visit per device, and signups carry the page's
+// name, so the Google Sheet can compare visits to signups (the "AB test visits" tab, and ?ab=1 on the script URL).
+// This started as an A/B test against the earlier launch page; the new page won (7 Dec 2026) and is now the only one.
 import { ENDPOINT } from './config.js';
 
 const SEEN_KEY = 'mj.ab.seen';

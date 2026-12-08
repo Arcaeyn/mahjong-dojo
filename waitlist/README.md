@@ -57,14 +57,11 @@ Send codes to everyone with `YES` in the **Reward** column, for the number in **
 
 Apple's offer codes only work once the app is live on the App Store.
 
-## A/B test: new page vs. the earlier launch page
+## Visit and signup counting (after the A/B test)
 
-`index.html` is the "Claim your gift" page. `old.html` (with `old.js` and `old.css`) is the launch page from before 6 Dec 2026.
-The first time someone opens `/waitlist/`, they're given one of the two at random (50/50), and that device keeps the same one.
+From 6 to 7 Dec 2026 the "Claim your gift" page was A/B tested against the earlier launch page.
+The new page won (15 signups from 105 visits, 14.3%, against 9 from 119, 7.6%), so it is now the only page.
 
-- Each device's first visit is saved in the **AB test visits** tab (time, page, source).
-- Each signup's page is saved in the new **Page** column of **Signups** (`new` or `old`).
-- To see the results, open `<ENDPOINT>?ab=1`. It shows visits, signups and the signup rate (%) for each page.
-
-To end the test, delete the small A/B script near the top of `index.html` (everyone then gets the new page),
-or replace `index.html` with `old.html` if the old page wins.
+The page still logs each device's first visit in the **AB test visits** tab, and each signup gets `new` in the **Page** column.
+Open `<ENDPOINT>?ab=1` to see visits, signups and the signup rate.
+`old.html` now just sends anyone with an old link to the current page.
