@@ -21,7 +21,7 @@ If you change the script later, use **Deploy → Manage deployments → Edit →
 
 ## Settings in config.js
 
-- `LAUNCH` is the countdown target. It's set to Tuesday 8 Dec 2026, 9:00 AM New York time.
+- `LAUNCH` is the countdown target. It's set to Friday 11 Dec 2026, 9:00 AM New York time.
 - `APP_STORE_URL`: once you add the App Store link, the page shows a "Get it on the App Store" button after the countdown ends.
 - `FREE_SPOTS` (500), `FOUNDER_SPOTS` (100) and `FRIENDS_NEEDED` (3) control the progress bar and invite page. Keep them in step with `apps-script.gs`.
 

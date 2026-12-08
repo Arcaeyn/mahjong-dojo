@@ -42,7 +42,7 @@ if (!me || !me.code) {
 
 function setup() {
   const link = new URL(`./?i=${encodeURIComponent(me.code)}`, location.href).href;
-  const msg = "I just saved my spot for Mahjong Dojo, an app that teaches you mahjong in 5 minutes a day. It drops Tuesday and the first 500 people get a free month. Sign up with my link:";
+  const msg = "I just saved my spot for Mahjong Dojo, an app that teaches you mahjong in 5 minutes a day. It drops Friday and the first 500 people get a free month. Sign up with my link:";
   $('link').value = link;
   $('sms').href = `sms:?&body=${encodeURIComponent(`${msg} ${link}`)}`;
   $('wa').href = `https://wa.me/?text=${encodeURIComponent(`${msg} ${link}`)}`;

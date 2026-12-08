@@ -174,7 +174,7 @@ $('form').addEventListener('submit', async e => {
 
 $('share').addEventListener('click', async () => {
   const url = location.origin + location.pathname;
-  const text = `Mahjong Dojo drops Tuesday. The first ${FREE_SPOTS} people get a free month.`;
+  const text = `Mahjong Dojo drops Friday. The first ${FREE_SPOTS} people get a free month.`;
   if (navigator.share) { try { await navigator.share({ title: 'Mahjong Dojo', text, url }); } catch { /* cancelled */ } return; }
   try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copied!'; } catch { prompt('Copy this link:', url); }
 });
