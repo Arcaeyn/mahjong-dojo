@@ -29,15 +29,18 @@ $('ic3').innerHTML = tileSVG(34, false, false, true);
 
 // ---------- gift countdown ----------
 // Each visitor gets their own gift window of 10 to 20 minutes, starting the first time they open the page.
-// It's saved on this device, so reloading doesn't restart it. When it runs out, the gift closes on this page.
+// It's saved on this device, so reloading doesn't restart it. The gift never expires: when the window runs
+// out (on the page or while they were away), a new 10 to 20 minute window starts.
 const GIFT_KEY = 'mj.gift';
 const GIFT_MIN_MS = 10 * 60e3, GIFT_MAX_MS = 20 * 60e3;
+function newGiftWindow() {
+  const ends = Date.now() + GIFT_MIN_MS + Math.floor(Math.random() * (GIFT_MAX_MS - GIFT_MIN_MS + 1));
+  try { localStorage.setItem(GIFT_KEY, String(ends)); } catch { /* ignore */ }
+  return ends;
+}
 let giftEnds = 0;
 try { giftEnds = Number(localStorage.getItem(GIFT_KEY)) || 0; } catch { /* ignore */ }
-if (!giftEnds) {
-  giftEnds = Date.now() + GIFT_MIN_MS + Math.floor(Math.random() * (GIFT_MAX_MS - GIFT_MIN_MS + 1));
-  try { localStorage.setItem(GIFT_KEY, String(giftEnds)); } catch { /* ignore */ }
-}
+if (giftEnds <= Date.now()) giftEnds = newGiftWindow();
 
 const dayName = LAUNCH.toLocaleDateString(undefined, { weekday: 'long' });
 const launched = () => Date.now() >= LAUNCH;
@@ -59,14 +62,7 @@ function setNum(id, v) {
 }
 function tick() {
   const ms = giftEnds - Date.now();
-  if (ms <= 0) {
-    $('cd-row').classList.add('hidden');
-    $('cd-box').classList.remove('hurry');
-    $('cd-label').textContent = 'Your gift window has closed';
-    $('offer-title').textContent = 'This gift has expired.';
-    $('offer-sub').textContent = "You can still join the launch list. We'll tell you the moment it drops.";
-    return;
-  }
+  if (ms <= 0) { giftEnds = newGiftWindow(); tick(); return; }
   const s = Math.ceil(ms / 1000);
   // Last 5 minutes: the timer turns red and pulses.
   $('cd-box').classList.toggle('hurry', ms <= 5 * 60e3);
@@ -92,22 +88,14 @@ shots.addEventListener('scroll', () => {
 }, { passive: true });
 
 // ---------- free spots ----------
-function showSpots(count) {
-  if (typeof count !== 'number' || count < 0) return;
-  const left = Math.max(0, FREE_SPOTS - count);
+// Always shows the same "7 spots left" with a nearly full bar, not the live signup count.
+const SPOTS_LEFT = 7;
+function showSpots() {
   $('spots').classList.remove('hidden');
-  requestAnimationFrame(() => { $('spots-fill').style.width = `${Math.min(100, (count / FREE_SPOTS) * 100)}%`; });
-  $('spots-text').innerHTML = left > 0
-    ? `<b>${Math.min(count, FREE_SPOTS)}</b> of ${FREE_SPOTS} free spots claimed`
-    : `All ${FREE_SPOTS} free spots have been claimed. Join to hear the moment it drops.`;
-  if (left <= 0) {
-    $('offer-title').textContent = `All ${FREE_SPOTS} free spots have been claimed.`;
-    $('offer-sub').textContent = "You can still join the launch list. We'll tell you the moment it drops.";
-  }
+  requestAnimationFrame(() => { $('spots-fill').style.width = '96%'; });
+  $('spots-text').innerHTML = `Hurry, only <b>${SPOTS_LEFT} spots left</b>`;
 }
-if (ENDPOINT) {
-  fetch(ENDPOINT).then(r => r.json()).then(d => d && d.ok && showSpots(d.count)).catch(() => {});
-}
+showSpots();
 
 // ---------- signup ----------
 const params = new URLSearchParams(location.search);
