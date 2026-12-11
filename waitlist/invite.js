@@ -77,7 +77,7 @@ async function check(manual) {
     const r = await fetch(`${ENDPOINT}?code=${encodeURIComponent(me.code)}`);
     const d = await r.json();
     if (d && d.ok && d.code) {
-      me = { ...me, position: d.position, friends: d.friends, needed: d.needed, tier: d.tier, months: d.months, freeSpot: d.freeSpot, unlocked: d.unlocked };
+      me = { ...me, position: d.position, friends: d.friends, needed: d.needed, tier: d.tier, months: d.months, freeSpot: d.freeSpot, unlocked: d.unlocked, gift: d.gift };
       try { localStorage.setItem(STORE_KEY, JSON.stringify(me)); } catch { /* ignore */ }
       render(me);
     }
@@ -99,9 +99,11 @@ function render(s) {
   const unlocked = tier === 'founder' || (tier === 'promo' && !!s.unlocked);
   const fr = n => `friend${n === 1 ? '' : 's'}`;
   const pos = s.position ? `You're #${s.position}` : "You're on the list";
+  // Claimed on the gift page: the free month is theirs without inviting anyone.
+  const gift = tier === 'promo' && unlocked && !!s.gift;
 
   // friend seats: one per friend needed, filled with a tile as each one joins
-  $('friends').classList.toggle('hidden', tier !== 'promo');
+  $('friends').classList.toggle('hidden', tier !== 'promo' || gift);
   $('slots').innerHTML = Array.from({ length: Math.max(needed, Math.min(friends, 5)) }, (_, i) =>
     i < friends ? `<div class="slot on">${tileSVG(35, false, false, true)}</div>` : '<div class="slot">?</div>').join('');
   $('friends-text').innerHTML = `<b>${Math.min(friends, needed)} of ${needed}</b> ${fr(needed)} signed up` +
@@ -110,7 +112,7 @@ function render(s) {
   $('must').classList.toggle('hidden', !(tier === 'promo' && !unlocked));
   $('reward').classList.toggle('on', unlocked);
   $('check').classList.toggle('hidden', tier !== 'promo' || unlocked);
-  $('steps').classList.toggle('hidden', tier !== 'promo');
+  $('steps').classList.toggle('hidden', tier !== 'promo' || gift);
 
   if (tier === 'founder') {
     $('reward-ic').textContent = '🎁';
@@ -126,6 +128,13 @@ function render(s) {
     $('kicker').textContent = pos;
     $('title').innerHTML = "You're on<br><span>the list!</span>";
     $('lede').textContent = 'Share your link so your friends hear about Mahjong Dojo first.';
+  } else if (gift) {
+    $('reward-ic').textContent = '🎁';
+    $('reward-title').textContent = 'Your free month: claimed!';
+    $('reward-sub').textContent = "You won 1 month of Dojo Pro. We'll email your code on launch day.";
+    $('kicker').textContent = 'Gift claimed';
+    $('title').innerHTML = 'Congrats!<br><span>Your free month is yours.</span>';
+    $('lede').textContent = 'Share your link so your friends can learn mahjong with you.';
   } else if (unlocked) {
     $('reward-ic').textContent = '🎁';
     $('reward-title').textContent = 'Your free month: claimed!';

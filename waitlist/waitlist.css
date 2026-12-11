@@ -222,3 +222,13 @@ form { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
 @media (min-width: 700px) { .sticky-cta { display: none !important; } }
 
 @media (max-width: 699px) { .wrap { padding-bottom: calc(110px + env(safe-area-inset-bottom)); } }
+
+/* "You've won a free month" page (gift.html) */
+.gift-hero { text-align: center; padding-top: 14px; }
+.gift-hero .kicker { margin: 10px 0 8px; padding: 6px 14px; font-size: 13px; letter-spacing: 1px; }
+.gift-hero h1 { font-size: clamp(32px, 9vw, 44px); }
+.gift-hero .lede { margin: 12px auto 18px; max-width: 420px; }
+.prize { animation: pop .8s var(--spring) .3s backwards; }
+.confetti { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: confetti 3s ease-in forwards; }
+@keyframes confetti { to { transform: translate(var(--x), 110vh) rotate(var(--r)); } }

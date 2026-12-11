@@ -44,6 +44,15 @@ In the sheet:
 
 The numbers are set at the top of `apps-script.gs` and in `config.js`. Change them in both places, then deploy a new version of the script.
 
+## Gift page (free month, no friends needed)
+
+`https://mahjongdojo.app/gift` (the page is `gift/index.html`, its script is `waitlist/gift.js`) says "Congrats! You've won a free month of Dojo Pro" and asks for name, email and phone.
+Claims are saved to the same **Signups** tab with **Reward** = `YES`, **Free months** = 1 and **Page** = `gift`, whatever their position.
+If the email is already on the list without a reward, it gets `YES` and 1 month. After claiming, people go to the invite page, which shows the month as claimed.
+Add `?ref=` to the link to track where claims come from (it defaults to `gift`).
+
+This needs the updated `apps-script.gs` deployed as a new version (see step 2 above).
+
 ## Tracking where signups come from
 
 Add `?ref=` to the link you post, for example `.../waitlist/?ref=tiktok` or `?ref=ig-bio`. The **Source** column in the sheet records it.

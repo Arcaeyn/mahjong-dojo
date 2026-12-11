@@ -7,6 +7,7 @@
 //   Signups 1-100 (founders): 3 months free right away.
 //   Signups 101-500: 1 free month, unlocked once 3 friends sign up with their invite link.
 //   Signups after 500: saved to the list, no free months.
+//   Gift page (mahjongdojo.app/gift) signups: 1 free month right away, no friends needed, whatever their position.
 // Reward = YES and "Free months" show who gets what.
 
 const SHEET_NAME = 'Signups';
@@ -66,12 +67,16 @@ function cleanCode_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]
 function status_(row) {
   const pos = Number(row[C.pos - 1]) || 0;
   const friends = Number(row[C.friends - 1]) || 0;
-  const tier = pos > 0 && pos <= FOUNDER_SPOTS ? 'founder' : pos > 0 && pos <= PROMO_SPOTS ? 'promo' : 'none';
-  const unlocked = tier === 'founder' || (tier === 'promo' && friends >= FRIENDS_NEEDED);
+  let tier = pos > 0 && pos <= FOUNDER_SPOTS ? 'founder' : pos > 0 && pos <= PROMO_SPOTS ? 'promo' : 'none';
+  // Reward = YES without 3 friends means they claimed it on the gift page (mahjongdojo.app/gift).
+  const rewarded = !!row[C.reward - 1];
+  const gift = tier !== 'founder' && rewarded && friends < FRIENDS_NEEDED;
+  if (gift) tier = 'promo';
+  const unlocked = tier === 'founder' || rewarded || (tier === 'promo' && friends >= FRIENDS_NEEDED);
   return { position: pos, code: String(row[C.code - 1]), friends, tier,
     needed: tier === 'promo' ? FRIENDS_NEEDED : 0,
-    months: tier === 'founder' ? FOUNDER_MONTHS : tier === 'promo' ? PROMO_MONTHS : 0,
-    freeSpot: tier === 'founder', unlocked };
+    months: Number(row[C.months - 1]) || (tier === 'founder' ? FOUNDER_MONTHS : tier === 'promo' ? PROMO_MONTHS : 0),
+    freeSpot: tier === 'founder', unlocked, gift };
 }
 
 // A/B test results: visits and new signups for each page version.
@@ -132,6 +137,12 @@ function doPost(e) {
           rows[i][C.code - 1] = newCode_(rows);
           sh.getRange(i + 2, C.code).setValue(rows[i][C.code - 1]);
         }
+        // Claimed on the gift page: give them the free month now, if they don't have a reward yet.
+        if (d.gift && !rows[i][C.reward - 1]) {
+          rows[i][C.reward - 1] = 'YES';
+          rows[i][C.months - 1] = PROMO_MONTHS;
+          sh.getRange(i + 2, C.reward, 1, 2).setValues([['YES', PROMO_MONTHS]]);
+        }
         return json_(Object.assign({ ok: true, already: true, count: n }, status_(rows[i])));
       }
     }
@@ -155,8 +166,11 @@ function doPost(e) {
     const pos = n + 1;
     const code = newCode_(rows);
     const founder = pos <= FOUNDER_SPOTS;
+    // Gift page signups (d.gift) get Reward = YES and 1 free month right away.
+    const rewarded = founder || !!d.gift;
+    const months = founder ? FOUNDER_MONTHS : d.gift ? PROMO_MONTHS : '';
     const row = [new Date(), clean_(email, 200), clean_(d.name, 80), pos, founder ? 'YES' : '',
-      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, founder ? 'YES' : '', founder ? FOUNDER_MONTHS : '', clean_(d.variant, 10)];
+      clean_(d.source, 80), clean_(d.phone, 30), code, invitedBy, 0, rewarded ? 'YES' : '', months, clean_(d.variant, 10)];
     sh.appendRow(row);
     return json_(Object.assign({ ok: true, count: pos }, status_(row)));
   } finally {

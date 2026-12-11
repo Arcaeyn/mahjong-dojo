@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mahjong Dojo · You've won a free month</title>
+<meta name="description" content="Congrats! You've won a free month of Dojo Pro. Enter your info to claim it.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14A37F">
+<meta property="og:title" content="You've won a free month of Dojo Pro 🎁">
+<meta property="og:description" content="Mahjong Dojo teaches you mahjong in 5 minutes a day. Claim your free month.">
+<meta property="og:type" content="website">
+<link rel="icon" href="../icon.svg">
+<link rel="preload" href="../fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../waitlist/waitlist.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><div id="scatter"></div></div>
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+
+<main class="wrap">
+  <header class="brand">
+    <img src="../icon.svg" alt="" width="40" height="40">
+    <span>Mahjong Dojo</span>
+  </header>
+
+  <section class="hero gift-hero">
+    <div class="fan" id="fan" aria-hidden="true"></div>
+    <div class="pip mood-cheer" id="pip" aria-hidden="true"></div>
+    <p class="kicker">🎉 You're a winner</p>
+    <h1>Congrats!<br>You've won <span>a free month of Dojo Pro.</span></h1>
+    <p class="lede">Mahjong Dojo is an iPhone app that teaches you mahjong from zero in 5-minute lessons. Enter your info below to claim your gift.</p>
+  </section>
+
+  <section class="card" id="claim">
+    <div class="reward on prize">
+      <div class="reward-ic">🎁</div>
+      <div>
+        <b>1 free month of Dojo Pro</b>
+        <span>Your prize. No friends or invites needed.</span>
+      </div>
+    </div>
+
+    <form id="form" novalidate>
+      <label class="field">
+        <span>First name <em>(optional)</em></span>
+        <input name="name" type="text" autocomplete="given-name" maxlength="80" placeholder="Your name">
+      </label>
+      <label class="field">
+        <span>Email <em>(we'll send your code here)</em></span>
+        <input name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200" placeholder="you@example.com">
+      </label>
+      <label class="field">
+        <span>Phone <em>(optional, for a launch-day text)</em></span>
+        <input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="(555) 123-4567">
+      </label>
+      <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="err hidden" id="err" role="alert"></p>
+      <button class="btn" id="submit" type="submit">Claim my free month 🎁</button>
+      <p class="fine">We'll only contact you about the Mahjong Dojo launch and your free month. If you add your phone number, you agree to get a launch text from us. Reply STOP to opt out. Message and data rates may apply. <a href="../privacy.html">Privacy</a></p>
+    </form>
+  </section>
+
+  <section class="feats">
+    <div class="feat"><div class="feat-ic" id="ic1"></div><b>Bite-size lessons</b><span>Tiles, the Charleston, Jokers and the card, one step at a time.</span></div>
+    <div class="feat"><div class="feat-ic" id="ic2"></div><b>Play real hands</b><span>Practice full games against friendly bots, with hints when you're stuck.</span></div>
+    <div class="feat"><div class="feat-ic" id="ic3"></div><b>No experience needed</b><span>Start from zero and be ready for game night in two weeks.</span></div>
+  </section>
+
+  <footer class="foot">
+    <p>Prize: 1 month of Dojo Pro, sent as an App Store offer code to the email you enter, once Mahjong Dojo is on the App Store. iPhone only at launch.</p>
+    <p>© Mahjong Dojo · <a href="../privacy.html">Privacy</a></p>
+  </footer>
+</main>
+
+<a class="btn sticky-cta hidden" id="sticky-cta" href="#claim">Claim my gift 🎁</a>
+
+<script type="module" src="../waitlist/gift.js"></script>
+</body>
+</html>
