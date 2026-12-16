@@ -26,7 +26,7 @@ if (localStorage.getItem(KEY) === CODE_HASH) {
         <input id="gate-code" type="text" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="Access code" aria-label="Access code" maxlength="40">
         <p class="gate-err hidden" id="gate-err" role="alert">That code doesn't look right. Try again.</p>
         <button class="gate-btn" type="submit">Enter the dojo</button>
-        <a class="gate-link" href="waitlist/">No code? Join the waitlist</a>
+        <a class="gate-link" href="./">No code? Get the iPhone app</a>
       </form>
     </div>`;
   const input = document.getElementById('gate-code');

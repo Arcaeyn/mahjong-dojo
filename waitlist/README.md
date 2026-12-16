@@ -1,6 +1,6 @@
 # Launch waitlist
 
-The page lives at https://mahjongdojo.app/waitlist/. Signups are saved to a Google Sheet that you own. It's free and has no signup limit.
+Mahjong Dojo is live on the App Store, so https://mahjongdojo.app and https://mahjongdojo.app/waitlist/ now send visitors straight to the App Store (see "App Store links" below). The old launch list page is kept at https://mahjongdojo.app/waitlist/launch.html. Signups are saved to a Google Sheet that you own. It's free and has no signup limit.
 
 ## 1. Make the Google Sheet (about 3 minutes)
 
@@ -22,7 +22,8 @@ If you change the script later, use **Deploy → Manage deployments → Edit →
 ## Settings in config.js
 
 - `LAUNCH` is the countdown target. It's set to Friday 11 Dec 2026, 9:00 AM New York time.
-- `APP_STORE_URL`: once you add the App Store link, the page shows a "Get it on the App Store" button after the countdown ends.
+- `APP_STORE_ID` and `APP_STORE_URL`: the App Store listing. The launch list page shows a "Get it on the App Store" button.
+- `PROVIDER_TOKEN`: your App Store Connect provider token, for campaign tracking (see below).
 - `FREE_SPOTS` (500), `FOUNDER_SPOTS` (100) and `FRIENDS_NEEDED` (3) control the progress bar and invite page. Keep them in step with `apps-script.gs`.
 
 ## Invite friends and rewards
@@ -74,3 +75,14 @@ The new page won (15 signups from 105 visits, 14.3%, against 9 from 119, 7.6%), 
 The page still logs each device's first visit in the **AB test visits** tab, and each signup gets `new` in the **Page** column.
 Open `<ENDPOINT>?ab=1` to see visits, signups and the signup rate.
 `old.html` now just sends anyone with an old link to the current page.
+
+## App Store links
+
+`appstore.js` sends visitors from `index.html` (the home page) and `waitlist/index.html` (old `/waitlist/` links) to the App Store with an Apple campaign link:
+`https://apps.apple.com/app/apple-store/id6841078554?pt=<PROVIDER_TOKEN>&ct=<campaign>&mt=8`.
+
+- The campaign (`ct`) is `website` from the home page and `waitlist` from `/waitlist/`.
+- Any link can name its own campaign: `mahjongdojo.app/?ref=tiktok` gives `ct=tiktok` (`utm_campaign` and `utm_source` work too, and `?i=CODE` invite links give `ct=invite`).
+- Downloads per campaign show in App Store Connect under **Analytics > Acquisition > Campaigns**. Apple only reports campaigns once a few downloads come in, and only for people who share analytics with developers.
+- To turn this on, put your provider token in `PROVIDER_TOKEN` in `config.js`. Find it in App Store Connect: **Analytics > Acquisition > Campaigns > Generate Campaign Link**; it's the `pt=` number in the link. Until then the redirect uses the plain App Store link.
+- Each device's first redirect is also saved to the sheet's **AB test visits** tab as page `appstore`, with its source, so you can count website visitors who went to the App Store.

@@ -4,8 +4,14 @@
 export const ENDPOINT = 'https://script.google.com/macros/s/AKfycbwycBI9m8FvOdmkj56b6aN6x7jewf2Eu2__2QkqYv0rUuq5Wzd_dXeezHkBsd_P6kPo/exec';
 // Launch time: Friday 11 December 2026, 9:00 AM New York time (14:00 UTC).
 export const LAUNCH = new Date('2026-12-11T14:00:00Z');
-// The App Store link, once the app is live. Leave empty until then.
-export const APP_STORE_URL = '';
+// The app's App Store ID (from https://apps.apple.com/us/app/id6841078554).
+export const APP_STORE_ID = '6841078554';
+// App Store Connect provider token, the pt= number in a campaign link (App Store Connect > Apps > Mahjong Dojo >
+// Analytics > Acquisition > Campaigns > Generate Campaign Link). With it, App Analytics shows downloads per campaign
+// (ct=website, ct=tiktok, ...). Without it the links still work, but Apple can't attribute the downloads.
+export const PROVIDER_TOKEN = '';
+// The plain App Store link. appstore.js adds the campaign tracking.
+export const APP_STORE_URL = `https://apps.apple.com/us/app/id${APP_STORE_ID}`;
 // Keep in step with apps-script.gs.
 // The first 100 signups got 3 months free. Signups 101-500 get 1 free month once 3 friends join.
 export const FOUNDER_SPOTS = 100;
