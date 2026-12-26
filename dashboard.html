@@ -7,85 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg">
-<style>
-:root {
-  --page: #f6f8f7; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10);
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s0: #a3a8ad;
-  --accent: #0E7C60; --accent-ink: #ffffff; --field: #ffffff; --bad: #b3282a; --good: #006c10;
-}
-@media (prefers-color-scheme: dark) { :root {
-  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10);
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s0: #6d7276;
-  --accent: #2fc79d; --accent-ink: #06281f; --field: #232323; --bad: #ff8f90; --good: #53c556;
-} }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
-.wrap { max-width: 1040px; margin: 0 auto; padding: 20px 16px 60px; }
-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-header img { width: 34px; border-radius: 9px; }
-h1 { font-size: 21px; margin: 0; flex: 1; }
-h2 { font-size: 16px; margin: 0; }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.quiet { border: 0; background: none; color: var(--ink2); padding: 8px; }
-.quiet:hover { color: var(--ink); }
-.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-.seg { display: inline-flex; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); padding: 3px; }
-.seg button { border: 0; background: none; border-radius: 7px; padding: 7px 12px; color: var(--ink2); white-space: nowrap; }
-.seg button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-select { height: 40px; border: 0; border-radius: 10px; padding: 0 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); max-width: 100%; }
-#data { transition: opacity .15s; }
-#data.loading { opacity: .5; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
-.card { background: var(--surface); border-radius: 14px; box-shadow: 0 0 0 1px var(--ring); padding: 16px; margin-bottom: 12px; }
-.tiles .card { margin: 0; }
-.tile-l { color: var(--ink2); font-size: 14px; }
-.tile-v { font-size: 30px; font-weight: 600; line-height: 1.2; margin: 2px 0; }
-.tile-d { color: var(--ink2); font-size: 13px; min-height: 19px; }
-@media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } .tile-v { font-size: 25px; } .filters .seg { width: 100%; } .filters .seg button { flex: 1; padding: 7px 4px; } .filters select { width: 100%; } }
-.sub { color: var(--ink2); font-size: 13px; margin: 2px 0 10px; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink2); margin-bottom: 8px; }
-.legend i, .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
-.plot { position: relative; }
-.plot svg { display: block; width: 100%; overflow: visible; }
-.plot text { fill: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.col { outline: none; }
-.col .hit { fill: transparent; }
-.col:hover .hit, .col:focus .hit { fill: var(--ink); opacity: .06; }
-.tip { position: absolute; z-index: 2; pointer-events: none; background: var(--surface); border-radius: 10px; box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgba(0,0,0,.18); padding: 9px 12px; font-size: 13px; white-space: nowrap; }
-.tip div { display: flex; align-items: center; gap: 6px; }
-.tip i { width: 12px; height: 3px; margin: 0; }
-.tip b { font-weight: 600; min-width: 22px; }
-.tip span { color: var(--ink2); }
-details { margin-top: 10px; font-size: 13px; color: var(--ink2); }
-summary { cursor: pointer; }
-.scroll { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th { text-align: right; font-weight: 500; color: var(--ink2); font-size: 13px; padding: 8px 0 8px 16px; white-space: nowrap; }
-td { text-align: right; padding: 9px 0 9px 16px; border-top: 1px solid var(--grid); white-space: nowrap; color: var(--ink); }
-th:first-child, td:first-child { text-align: left; }
-th:first-child, td:first-child { padding-left: 0; }
-td.who { white-space: normal; min-width: 130px; }
-.copy { border: 0; border-radius: 7px; padding: 5px 9px; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--ink); }
-td.who .copy { display: block; margin: 3px 0 1px -8px; padding: 3px 8px; font-size: 13px; background: none; color: var(--accent); }
-@media (max-width: 760px) { th { white-space: normal; vertical-align: bottom; } }
-.dim { color: var(--ink2); }
-form.new { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-input { height: 42px; border: 1px solid var(--axis); border-radius: 10px; background: var(--field); padding: 0 12px; min-width: 0; font-size: 16px; }
-form.new input { flex: 1 1 220px; }
-.go { height: 42px; border: 0; border-radius: 10px; padding: 0 18px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.go[disabled] { opacity: .55; cursor: default; }
-.msg { margin: 10px 0 0; font-size: 14px; color: var(--ink2); overflow-wrap: anywhere; }
-.msg.bad { color: var(--bad); }
-.msg.good { color: var(--good); }
-#login { max-width: 380px; margin: 12vh auto 0; }
-#login form { display: grid; gap: 10px; margin-top: 14px; }
-#login p { margin: 6px 0 0; color: var(--ink2); }
-#login .msg.bad { color: var(--bad); }
-a { color: inherit; }
-</style>
+<link rel="stylesheet" href="links/dashboard.css">
 </head>
 <body>
 <div class="wrap">
@@ -121,8 +43,17 @@ a { color: inherit; }
         </details>
       </section>
       <section class="card">
+        <h2>Creators</h2>
+        <p class="sub">Each creator’s private page shows only their own numbers. Send it to them once and it stays up to date.</p>
+        <div class="scroll"><table id="creators"></table></div>
+        <details><summary>Where to find downloads</summary>
+          <p>In App Store Connect, open Analytics, Acquisition, Campaigns. Find the campaign with the creator’s link name, and type its first-time downloads here. Apple shows a campaign once it has at least 5.</p>
+        </details>
+        <p class="msg bad" id="creators-msg" role="alert"></p>
+      </section>
+      <section class="card">
         <h2>Make a link for someone</h2>
-        <p class="sub">It works right away, with its own Apple campaign.</p>
+        <p class="sub">It works right away, with its own Apple campaign and private page.</p>
         <form class="new" id="new-link"><input id="new-name" maxlength="60" placeholder="Their name or handle" aria-label="Their name or handle" required><button class="go">Make link</button></form>
         <p class="msg" id="new-msg" role="status"></p>
       </section>

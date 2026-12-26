@@ -20,13 +20,15 @@ const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11,
 // A/B test: one row per first visit, with the page version ('new' or 'old') the visitor saw.
 const VISITS_SHEET = 'AB test visits';
 // Dashboard (mahjongdojo.app/dashboard). The password is in cell B1 of the "Dashboard" tab, which is made the first
-// time the dashboard is opened. Change that cell to change the password. The "Links" tab lists the links made for people;
-// delete a row to take a link off the dashboard.
+// time the dashboard is opened. Change that cell to change the password.
+// The "Links" tab lists the links made for people. "Private key" opens that person's own page (mahjongdojo.app/creator#KEY).
+// Delete a row to turn off their page and take them off the dashboard. Clear a key to replace it with a new one.
+const LINK_HEADERS = ['Link', 'Name', 'Added', 'Downloads', 'Downloads updated', 'Private key'];
 const DASH_SHEET = 'Dashboard', LINKS_SHEET = 'Links';
 const DASH_DAYS = 181;
 // Names a person's link can't use: pages on the site, and the platforms' own links (see links/links.js).
 const RESERVED = ['tt', 'ig', 'yt', 'fb', 'tiktok', 'instagram', 'youtube', 'facebook', 'website', 'direct', 'invite', 'waitlist',
-  'gift', 'play', 'privacy', 'dashboard', 'links', 'index', 'css', 'js', 'fonts', 'icon', 'cname', 'readme', '404'];
+  'gift', 'play', 'privacy', 'dashboard', 'creator', 'creators', 'links', 'index', 'css', 'js', 'fonts', 'icon', 'cname', 'readme', '404'];
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -114,27 +116,62 @@ function passwordOk_(given) {
 function linksSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(LINKS_SHEET);
-  if (!sh) { sh = ss.insertSheet(LINKS_SHEET); sh.appendRow(['Link', 'Name', 'Added']); sh.setFrozenRows(1); }
+  if (!sh) { sh = ss.insertSheet(LINKS_SHEET); sh.appendRow(LINK_HEADERS); sh.setFrozenRows(1); return sh; }
+  // Adds columns that are new since the tab was made.
+  const head = sh.getRange(1, 1, 1, LINK_HEADERS.length).getValues()[0];
+  LINK_HEADERS.forEach((h, i) => { if (!head[i]) sh.getRange(1, i + 1).setValue(h); });
   return sh;
 }
 
+function newKey_() { return Utilities.getUuid().replace(/-/g, ''); }
+
+// Everyone's links. "downloads" is the number typed in from App Store Connect, or null.
 function links_() {
-  const sh = linksSheet_(), n = sh.getLastRow() - 1;
-  return n > 0 ? sh.getRange(2, 1, n, 2).getValues().filter(r => r[0]).map(r => ({ slug: String(r[0]), name: String(r[1]) })) : [];
+  const sh = linksSheet_(), n = sh.getLastRow() - 1, out = [];
+  if (n > 0) sh.getRange(2, 1, n, LINK_HEADERS.length).getValues().forEach((r, i) => {
+    if (!r[0]) return;
+    let key = String(r[5]).trim();
+    if (!key) { key = newKey_(); sh.getRange(i + 2, 6).setValue("'" + key); }
+    out.push({ slug: String(r[0]).toLowerCase(), name: String(r[1]), key, row: i + 2, added: new Date(r[2]).getTime() || null,
+      downloads: r[3] === '' ? null : Number(r[3]) || 0, updated: r[4] ? new Date(r[4]).getTime() : null });
+  });
+  return out;
 }
 
-// Everything the dashboard shows: visits added up per hour, page and source as [hour, page, source, count]
-// (hour = hours since 1970, UTC; the dashboard turns it into local time), plus the links made for people.
-function dashboard_() {
-  const vs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(VISITS_SHEET);
-  const from = Date.now() - DASH_DAYS * 864e5, sums = {};
+// Visits added up per hour, page and source as [hour, page, source, count], for one source or all of them.
+// hour = hours since 1970, UTC; the web pages turn it into local time.
+function visits_(from, source) {
+  const vs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(VISITS_SHEET), sums = {};
   if (vs && vs.getLastRow() > 1) vs.getRange(2, 1, vs.getLastRow() - 1, 3).getValues().forEach(r => {
-    const t = new Date(r[0]).getTime();
-    if (!(t >= from) || !/^(appstore|open|tap|hop)$/.test(r[1])) return;
-    const k = JSON.stringify([Math.floor(t / 36e5), r[1], String(r[2]).toLowerCase()]);
+    const t = new Date(r[0]).getTime(), src = String(r[2]).toLowerCase();
+    if (!(t >= from) || !/^(appstore|open|tap|hop)$/.test(r[1]) || (source && src !== source)) return;
+    const k = JSON.stringify([Math.floor(t / 36e5), r[1], src]);
     sums[k] = (sums[k] || 0) + 1;
   });
-  return { ok: true, visits: Object.keys(sums).map(k => JSON.parse(k).concat(sums[k])), links: links_() };
+  return Object.keys(sums).map(k => JSON.parse(k).concat(sums[k]));
+}
+
+// Everything the owner's dashboard shows.
+function dashboard_() {
+  return { ok: true, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_() };
+}
+
+// One creator's own page: only their link's numbers, since the start.
+function creatorPage_(key) {
+  key = String(key || '').trim();
+  const me = key.length >= 20 && links_().find(l => l.key === key);
+  if (!me) return { ok: false, error: 'key' };
+  return { ok: true, slug: me.slug, name: me.name, added: me.added, downloads: me.downloads, updated: me.updated, visits: visits_(0, me.slug) };
+}
+
+// Saves a creator's download count from App Store Connect (blank clears it).
+function setDownloads_(slug, value) {
+  value = String(value == null ? '' : value).trim();
+  if (!/^\d{0,9}$/.test(value)) return { ok: false, error: 'bad_number' };
+  const me = links_().find(l => l.slug === slug);
+  if (!me) return { ok: false, error: 'bad_link' };
+  linksSheet_().getRange(me.row, 4, 1, 2).setValues([value === '' ? ['', ''] : [Number(value), new Date()]]);
+  return { ok: true, links: links_() };
 }
 
 function addLink_(slug, name) {
@@ -145,7 +182,7 @@ function addLink_(slug, name) {
   try {
     if (RESERVED.indexOf(slug) >= 0 || links_().some(l => l.slug === slug)) return { ok: false, error: 'taken' };
     // The ' keeps an all-number name like 0123 as text.
-    linksSheet_().appendRow(["'" + slug, clean_(name, 60) || slug, new Date()]);
+    linksSheet_().appendRow(["'" + slug, clean_(name, 60) || slug, new Date(), '', '', "'" + newKey_()]);
     return { ok: true, links: links_() };
   } finally { lock.releaseLock(); }
 }
@@ -166,7 +203,8 @@ function doGet(e) {
 
 // POST: add a signup. Body is JSON: { email, name, phone, source, invite, website, variant }.
 // Visits are { type: 'visit', variant, source }. The dashboard sends { type: 'dash', password } to read the numbers
-// and { type: 'link', password, slug, name } to make a link.
+// { type: 'link', password, slug, name } to make a link, and { type: 'downloads', password, slug, value } to save a download count.
+// A creator's page sends { type: 'creator', key }.
 function doPost(e) {
   let v = {};
   try { v = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { v = {}; }
@@ -178,9 +216,10 @@ function doPost(e) {
     vs.appendRow([new Date(), clean_(v.variant, 10), "'" + String(v.source || '').trim().slice(0, 80)]);
     return json_({ ok: true });
   }
-  if (v.type === 'dash' || v.type === 'link') {
+  if (v.type === 'creator') return json_(creatorPage_(v.key));
+  if (v.type === 'dash' || v.type === 'link' || v.type === 'downloads') {
     if (!passwordOk_(v.password)) return json_({ ok: false, error: 'password' });
-    return json_(v.type === 'dash' ? dashboard_() : addLink_(v.slug, v.name));
+    return json_(v.type === 'dash' ? dashboard_() : v.type === 'link' ? addLink_(v.slug, v.name) : setDownloads_(v.slug, v.value));
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);

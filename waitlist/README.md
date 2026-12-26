@@ -110,5 +110,9 @@ To set it up, or after any change to `apps-script.gs`:
 3. Open the dashboard once and type anything as the password. This makes a **Dashboard** tab in the sheet with a random password in cell B1. Change that cell to change the password.
 
 People's links are listed in the **Links** tab. Delete a row to take one off the dashboard (its address still opens the App Store).
+
+**Creator pages.** Everyone with a link also has a private page, `mahjongdojo.app/creator#KEY`, with only their own visits, App Store clicks and downloads. Copy it from the dashboard's **Creators** table.
+The key is in the **Links** tab. Clear it to replace it with a new one, or delete the row to turn the page off.
+Downloads are typed into the dashboard by hand from App Store Connect (**Analytics > Acquisition > Campaigns**). Apple's downloadable report leaves out any row with fewer than 5 people, split by day, device, iOS version and country, so it would miss most of a small creator's downloads.
 The visit pages are `appstore` (sent straight to the App Store), `open` (saw the TikTok page), `tap` (pressed its button) and `hop` (used "Open in browser").
 The same device opening the same link again within 30 minutes isn't counted. Before this, only a device's first visit ever was saved.

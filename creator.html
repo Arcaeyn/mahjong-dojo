@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your link · Mahjong Dojo</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="links/dashboard.css">
+</head>
+<body>
+<div class="wrap">
+  <header><img src="icon.svg" alt=""><h1 id="title">Mahjong Dojo</h1><button class="quiet" id="refresh" hidden>Refresh</button></header>
+  <p class="msg" id="msg" role="status">Loading your numbers…</p>
+  <main id="data" hidden>
+    <p class="linkline" id="link">Your link </p>
+    <div class="tiles three" id="tiles"></div>
+    <div class="filters">
+      <div class="seg" id="range" role="group" aria-label="Dates"><button data-v="7">7 days</button><button data-v="30">30 days</button><button data-v="90">90 days</button></div>
+    </div>
+    <section class="card" id="days"></section>
+    <section class="card" id="hours"></section>
+    <p class="sub">A visit is someone opening your link. An App Store click is a visit that went on to the App Store. Downloads come from Apple and are added by hand. This page is private, so only share it with people who should see your numbers.</p>
+  </main>
+</div>
+<script type="module" src="links/creator.js"></script>
+</body>
+</html>
