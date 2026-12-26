@@ -72,7 +72,7 @@ Apple's offer codes only work once the app is live on the App Store.
 From 6 to 7 Dec 2026 the "Claim your gift" page was A/B tested against the earlier launch page.
 The new page won (15 signups from 105 visits, 14.3%, against 9 from 119, 7.6%), so it is now the only page.
 
-The page still logs each device's first visit in the **AB test visits** tab, and each signup gets `new` in the **Page** column.
+The launch and gift pages still log each device's first visit in the **AB test visits** tab, and each signup gets `new` in the **Page** column.
 Open `<ENDPOINT>?ab=1` to see visits, signups and the signup rate.
 `old.html` now just sends anyone with an old link to the current page.
 
@@ -81,8 +81,34 @@ Open `<ENDPOINT>?ab=1` to see visits, signups and the signup rate.
 `appstore.js` sends visitors from `index.html` (the home page) and `waitlist/index.html` (old `/waitlist/` links) to the App Store with an Apple campaign link:
 `https://apps.apple.com/app/apple-store/id6841078554?pt=<PROVIDER_TOKEN>&ct=<campaign>&mt=8`.
 
-- The campaign (`ct`) is `website` from the home page and `waitlist` from `/waitlist/`.
+- The campaign (`ct`) is `Mahjong Dojo Website` from the home page (`WEBSITE_CAMPAIGN` in `config.js`) and `waitlist` from `/waitlist/`.
 - Any link can name its own campaign: `mahjongdojo.app/?ref=tiktok` gives `ct=tiktok` (`utm_campaign` and `utm_source` work too, and `?i=CODE` invite links give `ct=invite`).
 - Downloads per campaign show in App Store Connect under **Analytics > Acquisition > Campaigns**. Apple only reports campaigns once a few downloads come in, and only for people who share analytics with developers.
-- To turn this on, put your provider token in `PROVIDER_TOKEN` in `config.js`. Find it in App Store Connect: **Analytics > Acquisition > Campaigns > Generate Campaign Link**; it's the `pt=` number in the link. Until then the redirect uses the plain App Store link.
-- Each device's first redirect is also saved to the sheet's **AB test visits** tab as page `appstore`, with its source, so you can count website visitors who went to the App Store.
+- The provider token is `PROVIDER_TOKEN` in `config.js`. It comes from App Store Connect: **Analytics > Acquisition > Campaigns > Generate Campaign Link**; it's the `pt=` number in the link. Without it the redirect uses the plain App Store link.
+- Every visit is also saved to the sheet's **AB test visits** tab with its source (see "Traffic dashboard" below).
+
+## Links
+
+| Link | Goes to | Apple campaign |
+|---|---|---|
+| `mahjongdojo.app` | App Store, always | `instagram` when opened from Instagram, otherwise `Mahjong Dojo Website` |
+| `mahjongdojo.app/tt` | In TikTok: the "Get the app" page. Anywhere else: App Store | `tiktok` |
+| `mahjongdojo.app/ig`, `/yt`, `/fb` | App Store | `instagram`, `youtube`, `facebook` |
+| `mahjongdojo.app/<name>` | The same as `/tt`, for a person's link | `<name>` |
+
+People's links need no new page. GitHub Pages shows `404.html` for any address it doesn't know, and `links/links.js` reads the name from the address.
+Making a link on the dashboard only gives it a name there and checks that nobody else has it. Names that belong to pages or platforms are in `RESERVED` in `apps-script.gs`.
+
+## Traffic dashboard
+
+`https://mahjongdojo.app/dashboard` shows visits and App Store clicks by source, day and time of day, and makes links for people.
+
+To set it up, or after any change to `apps-script.gs`:
+
+1. In the Google Sheet, open **Extensions → Apps Script**, replace everything with `apps-script.gs`, and save.
+2. **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same.
+3. Open the dashboard once and type anything as the password. This makes a **Dashboard** tab in the sheet with a random password in cell B1. Change that cell to change the password.
+
+People's links are listed in the **Links** tab. Delete a row to take one off the dashboard (its address still opens the App Store).
+The visit pages are `appstore` (sent straight to the App Store), `open` (saw the TikTok page), `tap` (pressed its button) and `hop` (used "Open in browser").
+The same device opening the same link again within 30 minutes isn't counted. Before this, only a device's first visit ever was saved.

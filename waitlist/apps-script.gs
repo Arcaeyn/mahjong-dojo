@@ -19,6 +19,14 @@ const HEADERS = ['Signed up', 'Email', 'Name', 'Position', 'First 100', 'Source'
 const C = { email: 2, pos: 4, first: 5, code: 8, by: 9, friends: 10, reward: 11, months: 12, page: 13 };
 // A/B test: one row per first visit, with the page version ('new' or 'old') the visitor saw.
 const VISITS_SHEET = 'AB test visits';
+// Dashboard (mahjongdojo.app/dashboard). The password is in cell B1 of the "Dashboard" tab, which is made the first
+// time the dashboard is opened. Change that cell to change the password. The "Links" tab lists the links made for people;
+// delete a row to take a link off the dashboard.
+const DASH_SHEET = 'Dashboard', LINKS_SHEET = 'Links';
+const DASH_DAYS = 181;
+// Names a person's link can't use: pages on the site, and the platforms' own links (see links/links.js).
+const RESERVED = ['tt', 'ig', 'yt', 'fb', 'tiktok', 'instagram', 'youtube', 'facebook', 'website', 'direct', 'invite', 'waitlist',
+  'gift', 'play', 'privacy', 'dashboard', 'links', 'index', 'css', 'js', 'fonts', 'icon', 'cname', 'readme', '404'];
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -90,6 +98,58 @@ function abStats_() {
   return out;
 }
 
+function passwordOk_(given) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(DASH_SHEET);
+  if (!sh) {
+    let pw = '';
+    for (let i = 0; i < 12; i++) pw += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+    sh = ss.insertSheet(DASH_SHEET);
+    sh.appendRow(['Dashboard password', pw]);
+  }
+  const pw = String(sh.getRange(1, 2).getValue()).trim();
+  return !!pw && String(given || '').trim() === pw;
+}
+
+function linksSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(LINKS_SHEET);
+  if (!sh) { sh = ss.insertSheet(LINKS_SHEET); sh.appendRow(['Link', 'Name', 'Added']); sh.setFrozenRows(1); }
+  return sh;
+}
+
+function links_() {
+  const sh = linksSheet_(), n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, 2).getValues().filter(r => r[0]).map(r => ({ slug: String(r[0]), name: String(r[1]) })) : [];
+}
+
+// Everything the dashboard shows: visits added up per hour, page and source as [hour, page, source, count]
+// (hour = hours since 1970, UTC; the dashboard turns it into local time), plus the links made for people.
+function dashboard_() {
+  const vs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(VISITS_SHEET);
+  const from = Date.now() - DASH_DAYS * 864e5, sums = {};
+  if (vs && vs.getLastRow() > 1) vs.getRange(2, 1, vs.getLastRow() - 1, 3).getValues().forEach(r => {
+    const t = new Date(r[0]).getTime();
+    if (!(t >= from) || !/^(appstore|open|tap|hop)$/.test(r[1])) return;
+    const k = JSON.stringify([Math.floor(t / 36e5), r[1], String(r[2]).toLowerCase()]);
+    sums[k] = (sums[k] || 0) + 1;
+  });
+  return { ok: true, visits: Object.keys(sums).map(k => JSON.parse(k).concat(sums[k])), links: links_() };
+}
+
+function addLink_(slug, name) {
+  slug = String(slug || '').toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(slug)) return { ok: false, error: 'bad_link' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    if (RESERVED.indexOf(slug) >= 0 || links_().some(l => l.slug === slug)) return { ok: false, error: 'taken' };
+    // The ' keeps an all-number name like 0123 as text.
+    linksSheet_().appendRow(["'" + slug, clean_(name, 60) || slug, new Date()]);
+    return { ok: true, links: links_() };
+  } finally { lock.releaseLock(); }
+}
+
 // GET: signup count (for the "spots left" bar). With ?code=XXXXXX it also returns that person's invite status.
 // With ?ab=1 it also returns the A/B test results.
 function doGet(e) {
@@ -105,7 +165,8 @@ function doGet(e) {
 }
 
 // POST: add a signup. Body is JSON: { email, name, phone, source, invite, website, variant }.
-// A/B test visits are { type: 'visit', variant, source }.
+// Visits are { type: 'visit', variant, source }. The dashboard sends { type: 'dash', password } to read the numbers
+// and { type: 'link', password, slug, name } to make a link.
 function doPost(e) {
   let v = {};
   try { v = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { v = {}; }
@@ -113,8 +174,13 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let vs = ss.getSheetByName(VISITS_SHEET);
     if (!vs) { vs = ss.insertSheet(VISITS_SHEET); vs.appendRow(['Time', 'Page', 'Source']); vs.setFrozenRows(1); }
-    vs.appendRow([new Date(), clean_(v.variant, 10), clean_(v.source, 80)]);
+    // The ' keeps names like "jan-5" from turning into dates.
+    vs.appendRow([new Date(), clean_(v.variant, 10), "'" + String(v.source || '').trim().slice(0, 80)]);
     return json_({ ok: true });
+  }
+  if (v.type === 'dash' || v.type === 'link') {
+    if (!passwordOk_(v.password)) return json_({ ok: false, error: 'password' });
+    return json_(v.type === 'dash' ? dashboard_() : addLink_(v.slug, v.name));
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
