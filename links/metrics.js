@@ -15,7 +15,7 @@ export const GROUPS = [
   { id: 'other', name: 'Other', color: 'var(--s0)' },
 ];
 const NAMES = { tiktok: 'TikTok', instagram: 'Instagram', website: 'Website', youtube: 'YouTube', facebook: 'Facebook', waitlist: 'Old waitlist', invite: 'Old invites',
-  [APP_STORE]: 'App Store search', [UNNAMED]: 'Unknown' };
+  [APP_STORE]: 'App Store search', [UNNAMED]: 'Not from a link' };
 export const OWN_LINKS = { tiktok: '/tt', instagram: '/ig', website: '', youtube: '/yt', facebook: '/fb' };
 
 // Where each step's typical rate comes from. "Education" is the app's App Store category.
@@ -47,7 +47,7 @@ const plus = (t, days) => { const d = new Date(t); d.setDate(d.getDate() + days)
 const total = list => list.reduce((a, r) => a + r.n, 0);
 
 /** The script's reply, sorted out. */
-export function model(d) {
+export function model(d, now = Date.now()) {
   const people = d.links || [];
   const visits = d.visits.map(([h, kind, source, n]) => ({ t: h * HOUR, kind, page: pageOf(source, people), n }));
   const store = [], named = [];
@@ -59,12 +59,18 @@ export function model(d) {
       named.push({ from, to, period, page: pageOf(name, people), metric, n });
     }
   }
-  const live = (d.rc?.days || []).flatMap(([day, v]) => Object.entries(v).map(([metric, n]) => ({ from: date(day), to: plus(date(day), 1), metric, n })));
-  // Apple's numbers lead, because they can be split by page. RevenueCat fills in until Apple's arrive.
-  const by = store.length ? 'apple' : live.length ? 'rc' : '';
-  const days = by === 'apple' ? store : live;
-  return { people, visits, store, named, live, by, days, ready: by !== '', through: days.reduce((a, r) => Math.max(a, r.to), 0),
-    apple: d.apple || { on: false }, rc: d.rc || { on: false }, script: d.v || 1 };
+  // RevenueCat counts days in UTC, so in the evening its "today" can be tomorrow here.
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const live = (d.rc?.days || []).flatMap(([day, v]) => { const from = Math.min(date(day), today); return Object.entries(v).map(([metric, n]) => ({ from, to: plus(from, 1), metric, n })); });
+  // RevenueCat sees every download and payment, so its totals lead. Apple's reports only help split them by page.
+  const by = live.length ? 'rc' : store.length ? 'apple' : '';
+  const days = by === 'rc' ? live : store, min = (list, k) => list.reduce((a, r) => Math.min(a, r[k]), Infinity);
+  // Links were counted from the first day with a real number of clicks. A few test clicks before that don't start the clock.
+  const clicks = {};
+  for (const r of visits) if (isClick(r.kind)) { const t = new Date(r.t).setHours(0, 0, 0, 0); clicks[t] = (clicks[t] || 0) + r.n; }
+  const busiest = Math.max(0, ...Object.values(clicks)), tracked = Math.min(...Object.keys(clicks).filter(t => clicks[t] >= busiest * .05).map(Number));
+  return { people, visits, store, named, live, by, days, ready: by !== '', through: days.reduce((a, r) => Math.max(a, r.to), 0), tracked,
+    first: min(days, 'from'), start: Math.min(min(days, 'from'), min(visits, 't')), apple: d.apple || { on: false }, rc: d.rc || { on: false }, script: d.v || 1 };
 }
 
 const isVisit = k => k === 'appstore' || k === 'open', isClick = k => k !== 'open';
@@ -77,17 +83,26 @@ function namedSum(m, page, metric, from, to) {
   for (const r of m.named) if (r.page === page && r.metric === metric && within(r, from, to)) sums[r.period] += r.n;
   return Math.max(0, ...Object.values(sums));
 }
-const daySum = (m, metric, from, to, test = () => true) => total(m.days.filter(r => r.metric === metric && within(r, from, to) && test(r)));
+const sumOf = (rows, metric, from, to, test = () => true) => total(rows.filter(r => r.metric === metric && within(r, from, to) && test(r)));
 const METRICS = ['dl', 'paid', 'usd'];
 
-/** Everything about one page ('' for all of them) from one time to another. Apple's and RevenueCat's numbers are null while unknown. */
+/** A total for all pages. */
+function totalOf(m, metric, from, to) {
+  const n = sumOf(m.days, metric, from, to);
+  if (m.by !== 'rc' || metric !== 'paid') return n;
+  // Since launch, at least everyone subscribed right now has paid.
+  if (from <= m.first && to >= m.through) return Math.max(n, m.rc.now?.active_subscriptions || 0);
+  return m.script < 3 ? null : n; // the script before this only counted trial conversions
+}
+
+/** Everything about one page ('' for all of them) from one time to another. Downloads, paid and revenue are null while unknown. */
 export function stats(m, page, from, to) {
   const v = m.visits.filter(r => (!page || r.page === page) && r.t >= from && r.t < to);
   const out = { page, visits: total(v.filter(r => isVisit(r.kind))), clicks: total(v.filter(r => isClick(r.kind))) };
   const get = !m.ready ? null
-    : !page ? k => daySum(m, k, from, to)
-    : m.by !== 'apple' ? null
-    : page === APP_STORE ? k => daySum(m, k, from, to, r => isSearch(r.channel))
+    : !page ? k => totalOf(m, k, from, to)
+    : m.by === 'rc' ? null
+    : page === APP_STORE ? k => sumOf(m.store, k, from, to, r => isSearch(r.channel))
     : k => namedSum(m, page, k, from, to);
   for (const k of METRICS) out[k] = !get ? null : get(k);
   return out;
@@ -95,32 +110,63 @@ export function stats(m, page, from, to) {
 
 const isLink = channel => /referr/.test(channel), isSearch = channel => /search|browse/.test(channel);
 
+/** Apple's numbers by page. Apple names a link only where it brought 5 or more people, so the links' named numbers come up short of
+ * what all links brought together, which Apple does tell. The rest is shared out: downloads by App Store clicks, everything after by downloads. */
+function fromApple(m, list, from, to) {
+  const sum = (k, test) => sumOf(m.store, k, from, to, r => test(r.channel));
+  for (const p of list) for (const k of METRICS) p[k] = namedSum(m, p.page, k, from, to);
+  for (const k of METRICS) {
+    const by = k === 'dl' ? 'clicks' : 'dl', weight = list.reduce((a, p) => a + p[by], 0);
+    const rest = weight ? Math.max(0, sum(k, isLink) - list.reduce((a, p) => a + p[k], 0)) : 0;
+    for (const p of list) { const named = p[k]; p[k] += rest * p[by] / (weight || 1); p.sure[k] = p[k] ? named / p[k] : 1; }
+  }
+  const search = { page: APP_STORE, visits: 0, clicks: 0, sure: {} }, unknown = { page: UNNAMED, visits: 0, clicks: 0, sure: {} };
+  for (const k of METRICS) { search[k] = sum(k, isSearch); unknown[k] = sum(k, c => !isLink(c) && !isSearch(c)); }
+  list.push(search, unknown);
+}
+
+/** Without Apple's reports: downloads since links were first counted, shared by App Store clicks and never more than were clicked.
+ * The others didn't come from a link we know of. Paid and revenue follow the downloads. */
+function fromClicks(m, list, all, from, to) {
+  const since = Math.max(from, m.tracked), clicks = {};
+  for (const p of list) clicks[p.page] = since < to ? stats(m, p.page, since, to).clicks : 0;
+  const sum = Object.values(clicks).reduce((a, n) => a + n, 0), linked = Math.min(sum, since < to ? totalOf(m, 'dl', since, to) : 0);
+  for (const p of list) p.dl = sum ? linked * clicks[p.page] / sum : 0;
+  list.push({ page: UNNAMED, visits: 0, clicks: 0, sure: {}, dl: all.dl - linked });
+  for (const p of list) for (const k of METRICS) {
+    if (k !== 'dl') p[k] = all[k] === null ? null : all.dl ? all[k] * p.dl / all.dl : p.page === UNNAMED ? all[k] : 0;
+    p.sure[k] = p[k] ? 0 : 1;
+  }
+}
+
 /**
- * Every page's stats. Apple names a link only where it brought 5 or more people, so the links' named numbers come up short of what
- * all links brought together, which Apple does tell. The rest is shared out: downloads by App Store clicks, everything after by downloads.
- * sure[k] is the part of a number that Apple named (1 = all of it).
+ * Every page's stats, adding up to the totals. sure[k] is the part of a number that Apple named (1 = all of it).
  */
 export function pages(m, from, to) {
   const known = [...new Set(['tiktok', 'instagram', 'website', ...m.people.map(p => p.slug), ...m.visits.map(r => r.page), ...m.named.map(r => r.page)])];
   const list = known.map(p => ({ ...stats(m, p, from, to), sure: {} }));
-  if (m.by === 'apple') {
-    const sum = (k, test) => daySum(m, k, from, to, r => test(r.channel));
-    for (const k of METRICS) {
-      const by = k === 'dl' ? 'clicks' : 'dl', weight = list.reduce((a, p) => a + p[by], 0);
-      const rest = weight ? Math.max(0, sum(k, isLink) - list.reduce((a, p) => a + p[k], 0)) : 0;
-      for (const p of list) { const named = p[k]; p[k] += rest * p[by] / (weight || 1); p.sure[k] = p[k] ? named / p[k] : 1; }
-    }
-    const unknown = { page: UNNAMED, visits: 0, clicks: 0, sure: {} };
-    for (const k of METRICS) unknown[k] = sum(k, c => !isLink(c) && !isSearch(c));
-    list.push({ ...stats(m, APP_STORE, from, to), sure: {} });
-    if (METRICS.some(k => unknown[k] > 0)) list.push(unknown);
+  if (m.ready) {
+    const all = stats(m, '', from, to), apple = Object.fromEntries(METRICS.map(k => [k, sumOf(m.store, k, from, to)]));
+    // Apple runs a few days behind. Use its split once it covers at least half of the downloads.
+    if (m.by === 'apple' || (apple.dl > 0 && apple.dl >= all.dl / 2)) {
+      fromApple(m, list, from, to);
+      if (m.by === 'rc') for (const k of METRICS) {
+        const up = apple[k] > 0 ? all[k] / apple[k] : 0, share = all.dl ? all[k] / list.reduce((a, p) => a + p.dl, 0) : 0;
+        for (const p of list) {
+          if (all[k] === null) { p[k] = null; p.sure[k] = 1; }
+          else if (up) { p[k] *= up; p.sure[k] = (p.sure[k] ?? 1) * Math.min(1, 1 / up); }
+          else { p[k] = p.dl * share; p.sure[k] = p[k] ? 0 : 1; } // Apple has no buyers yet: follow the downloads
+        }
+      }
+    } else fromClicks(m, list, all, from, to);
   }
-  for (const p of list) {
+  const shown = list.filter(p => p.page !== UNNAMED || METRICS.some(k => p[k] > 0));
+  for (const p of shown) {
     p.group = groupOf(p.page, m.people); p.name = nameOf(p.page, m.people); p.creator = p.group === 'creators';
     p.cut = p.usd === null ? null : p.creator ? Math.max(0, p.usd) * CREATOR_CUT : 0;
     p.keep = p.usd === null ? null : p.usd - p.cut;
   }
-  return list;
+  return shown;
 }
 /** Whether a page's number is mostly Apple's own, rather than shared out. */
 export const isSure = (p, k) => (p.sure?.[k] ?? 1) >= .8;
@@ -147,40 +193,46 @@ export function judge(hits, n, bench) {
 
 /** Each step of the way from a visit to a payment, for all pages or one, against the typical rate. */
 export function steps(m, page, from, to) {
-  // Apple is a few days behind. Only compare the days both sides have.
-  const end = m.ready ? Math.min(to, m.through) : to;
-  const one = page && page !== APP_STORE && m.by === 'apple', memo = {};
-  const get = (a, b) => memo[a + '-' + b] ||= one ? pages(m, a, b).find(p => p.page === page) || stats(m, page, a, b) : stats(m, page, a, b);
-  const usd = get(from, to).usd, days = Math.max(1, (end - from) / DAY);
+  // Alone, Apple is a few days behind. Only compare the days both sides have.
+  const end = m.by === 'apple' ? Math.min(to, m.through) : to, memo = {};
+  const get = (a, b) => memo[a + '-' + b] ||= (page && m.ready && pages(m, a, b).find(p => p.page === page)) || stats(m, page, a, b);
+  const usd = get(from, end).usd, days = Math.max(1, (end - Math.max(from, m.first)) / DAY);
   return STEPS.map(s => {
-    let a, b, sure = true;
+    let a = null, b = null, sure = true, since = 0, extra = false;
     if (s.id === 'click') { const x = get(from, to); [a, b] = [x.visits, Math.min(x.clicks, x.visits)]; }
+    else if (s.id === 'paid') { const x = get(from, end); [a, b] = [x.dl, x.paid]; sure = isSure(x, 'dl') && isSure(x, 'paid'); }
     else {
-      const x = get(from, end);
-      [a, b] = [x[s.from], x[s.to]]; sure = isSure(x, s.from) && isSure(x, s.to);
-      // Downloads from App Store search never clicked a link, so they don't count towards the links' rate.
-      if (s.id === 'download' && !page && m.by === 'apple' && b !== null) b = total(m.days.filter(r => r.metric === 'dl' && within(r, from, end) && isLink(r.channel)));
+      // The app was out before links were counted, so only compare the days that have both.
+      const start = Math.max(from, m.tracked);
+      if (start > from) since = m.tracked;
+      if (m.ready && start < end) {
+        const x = get(start, end); [a, b] = [x.clicks, x.dl]; sure = isSure(x, 'dl');
+        // People who found the app in App Store search never clicked a link. Only Apple can tell them apart.
+        if (!page) {
+          const links = pages(m, start, end).filter(p => p.page !== APP_STORE && p.page !== UNNAMED);
+          if (m.by === 'apple' || links.some(p => p.sure.dl > 0 && p.dl > 0)) b = links.reduce((n, p) => n + p.dl, 0); else extra = true;
+        }
+      }
     }
     if (page === APP_STORE && s.id !== 'paid') a = null;
-    // RevenueCat's new people include those from App Store search, who never clicked a link.
-    if (m.by === 'rc' && s.id === 'download') a = null;
-    const known = a !== null && b !== null && a > 0, rate = known ? Math.min(1, b / a) : null, state = !known ? 'none' : sure ? judge(b, a, s.bench) : 'early';
+    const known = a !== null && b !== null && a > 0, rate = known ? b / a : null;
+    let state = !known ? 'none' : sure ? judge(Math.min(b, a), a, s.bench) : 'guess';
+    if (extra && state !== 'below' && known) state = 'plain'; // App Store search is in there, so it can't be called good
     // What reaching the typical rate would add in 30 days, with everything after this step staying the same.
-    const worth = state === 'below' && b > 0 && usd > 0 ? usd * (s.bench / rate - 1) * 30 / days : null;
-    return { ...s, a, b, sure, rate, state, worth, lost: known ? Math.max(0, a - b) : null };
+    // The typical paid rate gives people 35 days, so a newer app can't be promised that money yet.
+    const young = s.id === 'paid' && end - m.first < 35 * DAY;
+    const worth = state === 'below' && !young && b > 0 && usd > 0 ? usd * (s.bench / rate - 1) * 30 / days : null;
+    return { ...s, a, b, sure, rate, state, worth, since: known ? since : 0, extra: known && extra, lost: known ? Math.max(0, a - b) : null };
   });
 }
 
 /** The step to fix first: the one furthest under its typical rate. */
 export const worst = list => list.filter(s => s.state === 'below').sort((a, b) => a.rate / a.bench - b.rate / b.bench)[0] || null;
 
-/** All links together. Apple always counts these in full, however small each one is. */
-export const allLinks = (m, from, to) => { const n = k => daySum(m, k, from, to, r => isLink(r.channel || '')); return { page: '', name: 'All links', group: '', dl: n('dl'), paid: n('paid'), sure: {} }; };
-
 /** Rows for the day chart: visits by group, or money in. */
 export const visitRows = (m, page, from, to) => m.visits.filter(r => isVisit(r.kind) && r.t >= from && r.t < to && (!page || r.page === page)).map(r => ({ t: r.t, n: r.n, group: groupOf(r.page, m.people) }));
 export function moneyRows(m, page, from, to) {
-  const rows = page && page !== APP_STORE ? m.named.filter(r => r.page === page && r.period === 'D') : m.days.filter(r => !page || /search|browse/.test(r.channel || ''));
+  const rows = !page ? m.days : page === APP_STORE ? m.store.filter(r => isSearch(r.channel)) : m.named.filter(r => r.page === page && r.period === 'D');
   return rows.filter(r => r.metric === 'usd' && within(r, from, to)).map(r => ({ t: r.from, n: r.n, group: 'usd' }));
 }
 /** The last n days of one number, for the small lines under the headline figures. */

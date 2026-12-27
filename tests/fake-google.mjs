@@ -85,3 +85,20 @@ export function apple({ key, files }) {
     return { body: { data: { id: '6841078554' } } };
   };
 }
+
+/** A pretend RevenueCat for an app that came out `age` days ago: 80 downloads a day and 9 subscribers, 2 of them from trials. */
+export function revenueCat({ age = 12, now = Date.now() } = {}) {
+  const day = i => (Math.floor(now / 864e5) - i) * 86400, days = Array.from({ length: age }, (_, i) => age - 1 - i);
+  const names = ['Trial Conversions', 'Intro Offers', 'Direct Subscriptions', 'Product Changes', 'Resubscriptions'];
+  const paid = [[1, 0, 2], [2, 2, 2], [4, 2, 1], [6, 0, 1], [9, 2, 3], [9, 3, 5], [9, 4, 5]]; // [days ago, measure, people]
+  return url => {
+    if (/\/projects$/.test(url)) return { body: { items: [{ id: 'proj1' }] } };
+    if (/overview/.test(url)) return { body: { metrics: [{ id: 'mrr', value: 31 }, { id: 'active_subscriptions', value: 9 }, { id: 'new_customers', value: 80 * age }] } };
+    if (/benchmarks/.test(url)) return { code: 403, body: { message: 'no' } };
+    const chart = (measures, values) => ({ body: { measures: measures.map(display_name => ({ display_name })), values } });
+    if (/actives_new/.test(url)) return chart(names, days.flatMap(i => names.map((_, measure) => ({ cohort: day(i), measure, value: paid.find(p => p[0] === i && p[1] === measure)?.[2] || 0 }))));
+    if (/customers_new/.test(url)) return chart(['New Customers'], days.map(i => ({ cohort: day(i), measure: 0, value: 80 })));
+    if (/charts\/revenue/.test(url)) return chart(['Revenue', 'Transactions'], days.flatMap(i => [{ cohort: day(i), measure: 0, value: [1, 2, 4, 6, 9].includes(i) ? 24.7 : 0 }, { cohort: day(i), measure: 1, value: 1 }]));
+    return { code: 401 };
+  };
+}

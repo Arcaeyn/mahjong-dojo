@@ -28,9 +28,9 @@ export function hourColumns(rows) {
 }
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, ' ');
 
-/** One column per day for the last `range` days (per week for 90), and which of them get a label. */
+/** One column per day for the last `range` days (per week for more than 60), and which of them get a label. */
 export function dayColumns(rows, range) {
-  const start = midnight(range - 1), step = range === 90 ? 7 : 1, n = Math.ceil(range / step), every = range === 7 ? 1 : Math.ceil(n / 5);
+  const start = midnight(range - 1), step = range > 60 ? 7 : 1, n = Math.ceil(range / step), every = n <= 7 ? 1 : Math.ceil(n / 5);
   const cols = Array.from({ length: n }, (_, i) => {
     const a = new Date(start); a.setDate(a.getDate() + i * step);
     const b = new Date(a); b.setDate(b.getDate() + step - 1);

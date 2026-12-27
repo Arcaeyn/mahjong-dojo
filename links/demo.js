@@ -44,11 +44,15 @@ export function demo(now = Date.now()) {
     // Like Apple, leave out small groups when a page is named.
     if (p[0] === 'all' || (p[4] === 'usd' ? sales : n) >= 5) rows.push([...p, Math.round(n * 100) / 100]);
   }
+  // RevenueCat: the same totals by day, with the last 2 days that Apple doesn't have yet.
+  const live = {};
+  for (const [k, n] of Object.entries(sums)) { const [level, , day, , metric] = k.split('|'); if (level === 'all') (live[day] ||= {})[metric] = Math.round(((live[day]?.[metric] || 0) + n) * 100) / 100; }
+  for (const ago of [1, 0]) { const d = new Date(now), last = new Date(now); d.setDate(d.getDate() - ago); last.setDate(last.getDate() - 2 - ago); const v = live[key(last)] || {}, part = ago ? 1 : .6; live[key(d)] = { dl: Math.round((v.dl || 0) * part), paid: Math.round((v.paid || 0) * part), usd: Math.round((v.usd || 0) * part * 100) / 100 }; }
   return {
-    ok: true, v: 2, visits,
+    ok: true, v: 3, visits,
     links: Object.entries(names).map(([slug, name]) => ({ slug, name, key: 'sample'.padEnd(32, '0'), added: now - 90 * 24 * H, downloads: null, updated: null })),
     apple: { on: true, synced: now - 3 * H, error: '', rows },
-    rc: { on: true, error: '', at: now, days: [], now: { mrr: 1284, active_subscriptions: 512, new_customers: 7388 },
+    rc: { on: true, error: '', at: now, days: Object.entries(live).sort(), now: { mrr: 1284, active_subscriptions: 512, new_customers: 7388 },
       ranks: [{ name: 'Conversion to paying', bucket: '20-30', sure: true, category: 'education' }] },
   };
 }

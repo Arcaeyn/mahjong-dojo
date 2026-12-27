@@ -2,12 +2,14 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { google } from './fake-google.mjs';
+import { google, revenueCat } from './fake-google.mjs';
 
 const root = new URL('..', import.meta.url).pathname, port = Number(process.env.PORT) || 4173;
-const g = google({ http: () => ({ code: 401 }) });
+const g = google({ http: revenueCat() });
 for (const [slug, name] of [['sarah', 'Sarah'], ['mei', 'Mei']]) g.owner({ type: 'link', slug, name });
 for (let i = 0; i < 400; i++) g.post({ type: 'visit', variant: ['appstore', 'open', 'open', 'tap', 'hop'][i % 5], source: ['tiktok', 'instagram', 'direct', 'sarah'][i % 4] });
+g.sheets['AB test visits'].rows.slice(1).forEach((r, i) => { r[0] = new Date(Date.now() - (i % 60) * 36e5); }); // over the last 2 and a half days
+g.owner({ type: 'connect', service: 'revenuecat', key: 'sk_test' });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png' };
 
 createServer(async (req, res) => {
@@ -15,7 +17,9 @@ createServer(async (req, res) => {
   if (path === '/exec') {
     let body = ''; for await (const c of req) body += c;
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify(g.post(JSON.parse(body)))); return;
+    const d = g.post(JSON.parse(body));
+    if (process.env.OLD && d.v) d.v = 2; // the page as it looks before the sheet's script is updated
+    res.end(JSON.stringify(d)); return;
   }
   for (const p of [path, path + '.html', join(path, 'index.html')]) {
     const file = join(root, normalize(p));

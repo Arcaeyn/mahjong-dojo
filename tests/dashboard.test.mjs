@@ -1,7 +1,7 @@
 // node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { google, apple, appleKey } from './fake-google.mjs';
+import { google, apple, appleKey, revenueCat } from './fake-google.mjs';
 import * as M from '../links/metrics.js';
 import { demo } from '../links/demo.js';
 
@@ -78,6 +78,41 @@ test('RevenueCat: reads both kinds of chart, and one refused part leaves the res
   assert.deepEqual(rc.days, [['2026-12-20', { usd: 29.7, paid: 4 }]]);
   assert.equal(rc.now.mrr, 120);
   assert.match(rc.error, /not allowed/);
+});
+
+function young() {
+  const now = new Date(2026, 11, 27, 15).getTime(), g = google({ http: revenueCat({ now }) }), H = 36e5;
+  g.owner({ type: 'link', slug: 'sarah', name: 'Sarah' });
+  const d = g.owner({ type: 'connect', service: 'revenuecat', key: 'sk_test' });
+  // Links were counted for the last 2 days only. One test click long before doesn't count as the start.
+  d.visits = [[(now - 9 * M.DAY) / H, 'appstore', 'direct', 1], ...[1, 0].flatMap(ago => [['tiktok', 300], ['sarah', 100]].map(([src, n]) => [Math.floor((now - ago * M.DAY) / H), 'appstore', src, n]))];
+  return { d, now, from: new Date(2026, 11, 14).getTime(), week: new Date(2026, 11, 21).getTime(), to: new Date(2026, 11, 28).getTime() };
+}
+
+test('RevenueCat: everyone who paid counts, not only trial conversions', () => {
+  const { d, now, from, week, to } = young(), m = M.model(d, now);
+  assert.equal(d.v, 3); assert.equal(m.by, 'rc');
+  assert.deepEqual([M.stats(m, '', from, to).dl, M.stats(m, '', from, to).paid], [960, 9]);
+  assert.equal(M.stats(m, '', week, to).paid, 6);
+});
+
+test('downloads and paid show before Apple’s reports, and pages add up', () => {
+  const { d, now, from, to } = young(), m = M.model(d, now), [, download, paid] = M.steps(m, '', from, to), list = M.pages(m, from, to), all = M.stats(m, '', from, to);
+  assert.deepEqual([download.a, download.b, download.rate], [800, 160, .2]);
+  assert.equal(download.since, new Date(2026, 11, 26).getTime());
+  assert.equal(download.extra, true); assert.notEqual(download.state, 'above');
+  assert.equal(paid.rate, 9 / 960);
+  for (const k of ['dl', 'paid', 'usd']) assert.ok(Math.abs(list.reduce((a, p) => a + p[k], 0) - all[k]) < .01, k);
+  const sarah = list.find(p => p.page === 'sarah');
+  assert.ok(Math.abs(sarah.dl - 40) < .01 && !M.isSure(sarah, 'dl') && !M.isSure(sarah, 'usd'));
+  assert.ok(Math.abs(list.find(p => p.page === M.UNNAMED).dl - 800) < .01);
+});
+
+test('with the script before this, paid is at least today’s subscribers, and unknown for shorter dates', () => {
+  const { d, now, from, week, to } = young(), m = M.model({ ...d, v: 2, rc: { ...d.rc, days: d.rc.days.map(([k, v]) => [k, { ...v, paid: v.paid ? 1 : 0 }]) } }, now);
+  assert.equal(M.stats(m, '', from, to).paid, 9);
+  assert.equal(M.stats(m, '', week, to).paid, null);
+  assert.ok(M.pages(m, week, to).every(p => p.paid === null));
 });
 
 test('visits and campaigns land on the same page', () => {

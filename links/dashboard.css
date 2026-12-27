@@ -73,16 +73,18 @@ main { padding: 4px 20px 40px; display: grid; gap: 12px; }
 .keys i, .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
 .keys b { color: var(--ink); font-weight: 600; }
 
-/* Drop-offs */
-.drop { padding: 13px 0; border-top: 1px solid var(--grid); }
-.top + .drop { border: 0; padding-top: 0; }
-.drop:last-child { padding-bottom: 0; }
-.drop .r { display: flex; align-items: baseline; gap: 8px; }
-.drop .r > span:first-child { flex: 1; }
-.drop .r b { font-size: 18px; font-weight: 620; }
-.drop .f { font-size: 13px; color: var(--ink2); display: flex; gap: 10px; justify-content: space-between; }
-.drop p { margin: 7px 0 0; font-size: 13px; }
-.drop p b { color: var(--good); font-weight: 600; white-space: nowrap; }
+/* Funnel */
+.stage .r, .step .r { display: flex; align-items: baseline; gap: 8px; }
+.stage .r > span { flex: 1; font-weight: 550; }
+.stage .r b { font-size: 20px; font-weight: 620; letter-spacing: -.01em; }
+.track { height: 12px; margin-top: 5px; border-radius: 4px; background: var(--wash); }
+.track i { display: block; height: 100%; border-radius: 4px; background: var(--s1); }
+.step { margin: 8px 0 8px 5px; padding: 3px 0 3px 14px; border-left: 2px solid var(--axis); font-size: 13px; }
+.step.below { border-color: #dc3c3d; }
+.step .r b { font-size: 15px; font-weight: 620; }
+.step .r a, .step .r .dim { white-space: nowrap; }
+.step p { margin: 4px 0 0; }
+.step p b { color: var(--good); font-weight: 600; white-space: nowrap; }
 .chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--wash); color: var(--ink2); white-space: nowrap; }
 .chip.below { background: var(--bad-wash); color: var(--bad); }
 .chip.above { background: var(--good-wash); color: var(--good); }

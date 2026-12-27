@@ -151,9 +151,9 @@ function visits_(from, source) {
   return Object.keys(sums).map(k => JSON.parse(k).concat(sums[k]));
 }
 
-// Everything the owner's dashboard shows. v: 2 tells the page that this script can connect to Apple and RevenueCat.
+// Everything the owner's dashboard shows. v: 3 tells the page that this script counts everyone who paid, not only trial conversions.
 function dashboard_() {
-  return { ok: true, v: 2, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_(), apple: appleData_(), rc: revenueCat_() };
+  return { ok: true, v: 3, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_(), apple: appleData_(), rc: revenueCat_() };
 }
 
 // One creator's own page: only their link's numbers, since the start.
@@ -343,7 +343,7 @@ function connect_(v) {
   const p = props_();
   try {
     if (v.service === 'revenuecat') {
-      CacheService.getScriptCache().remove('rc');
+      CacheService.getScriptCache().remove('rc3');
       if (v.off) { ['RC_KEY', 'RC_PROJECT'].forEach(k => p.deleteProperty(k)); return dashboard_(); }
       const key = String(v.key || '').trim();
       if (!/^sk_/.test(key)) throw new Error('That needs to be a secret key. It starts with sk_.');
@@ -583,29 +583,39 @@ function rcGet_(path, key) {
   return d;
 }
 
-// One RevenueCat chart as { "2026-12-20": value }. Only the chart's first measure is used.
-function rcChart_(name, key, project, extra) {
+// One RevenueCat chart as { "2026-12-20": value }. A chart can hold several measures; pick(names) says which ones to add up.
+function rcChart_(name, key, project, extra, pick) {
   const day = t => Utilities.formatDate(new Date(t), 'UTC', 'yyyy-MM-dd');
   const d = rcGet_(`/projects/${project}/charts/${name}?resolution=0&currency=USD&start_date=${day(Date.now() - DASH_DAYS * 864e5)}&end_date=${day(Date.now())}${extra || ''}`, key);
-  const out = {};
+  const use = pick ? pick((d.measures || []).map(m => String((m && (m.display_name || m.name || m.id)) || ''))) : [0], out = {};
   (d.values || []).forEach(v => {
     // Real-time charts send { cohort, measure, value }, older ones [time, value, value...].
-    const [t, m, n] = Array.isArray(v) ? [v[0], 0, v[1]] : [v.cohort, v.measure || 0, v.value];
-    if (m === 0 && typeof t === 'number') out[day(t * 1000)] = Number(n) || 0;
+    const list = Array.isArray(v) ? v.slice(1).map((n, m) => [v[0], m, n]) : [[v.cohort, v.measure || 0, v.value]];
+    list.forEach(([t, m, n]) => { if (use.indexOf(m) >= 0 && typeof t === 'number') { const k = day(t * 1000); out[k] = (out[k] || 0) + (Number(n) || 0); } });
   });
   return out;
+}
+
+// "Paid Subscriptions" is split into trial conversions, intro offers, direct subscriptions, product changes and resubscriptions.
+// The first three are people paying for the first time. If the names change, a total is used, or else the first three.
+function newPayers_(names) {
+  const at = test => names.map((n, i) => test.test(n) ? i : -1).filter(i => i >= 0);
+  const first = at(/trial conversion|intro|direct/i);
+  if (first.length) return first;
+  const all = at(/^(new )?paid subscriptions$|^total$/i);
+  return all.length ? all.slice(0, 1) : [0, 1, 2];
 }
 
 function revenueCat_() {
   const p = props_(), key = p.getProperty('RC_KEY'), project = p.getProperty('RC_PROJECT');
   if (!key) return { on: false };
-  const cache = CacheService.getScriptCache(), saved = cache.get('rc');
+  const cache = CacheService.getScriptCache(), saved = cache.get('rc3');
   if (saved) return JSON.parse(saved);
   const out = { on: true, error: '', at: Date.now(), days: [], now: {}, ranks: [] };
   // One part failing (say, a permission the key doesn't have) leaves the others working.
   const attempt = (f, other) => { try { return f(); } catch (err) { out.error = out.error || String(err.message || err).slice(0, 300); return other; } };
-  const chart = (name, extra) => attempt(() => rcChart_(name, key, project, extra), {});
-  const parts = { usd: chart('revenue', '&selectors=' + encodeURIComponent('{"revenue_type":"proceeds"}')), paid: chart('actives_new'),
+  const chart = (name, extra, pick) => attempt(() => rcChart_(name, key, project, extra, pick), {});
+  const parts = { usd: chart('revenue', '&selectors=' + encodeURIComponent('{"revenue_type":"proceeds"}')), paid: chart('actives_new', '', newPayers_),
     dl: chart('customers_new') };
   const days = {};
   Object.keys(parts).forEach(m => Object.keys(parts[m]).forEach(d => { (days[d] = days[d] || {})[m] = parts[m][d]; }));
@@ -615,6 +625,6 @@ function revenueCat_() {
     out.ranks = rcGet_(`/projects/${project}/benchmarks`, key).metrics.filter(m => m.percentile_bucket && m.store === 'app_store')
       .map(m => ({ name: m.metric_display_name, bucket: m.percentile_bucket, sure: m.is_eligible_for_benchmarking, category: m.comparison_category }));
   } catch (err) { /* ranks are a bonus, and need their own permission */ }
-  cache.put('rc', JSON.stringify(out), out.error ? 60 : 900);
+  cache.put('rc3', JSON.stringify(out), out.error ? 60 : 900);
   return out;
 }

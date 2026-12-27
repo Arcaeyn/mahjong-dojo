@@ -106,8 +106,8 @@ Making a link on the dashboard only gives it a name there and checks that nobody
 | Number | Comes from |
 |---|---|
 | Visits, App Store clicks | The **AB test visits** tab |
-| Downloads, paid, revenue, by page | Apple's Analytics Reports, saved once a day in the **Apple data** tab |
-| MRR, subscribers, new people, ranks | RevenueCat, live. It also fills in the totals until Apple's reports arrive |
+| Downloads, paid, revenue, MRR, subscribers, ranks | RevenueCat, live. A download is someone's first time opening the app |
+| Which page they came from | Apple's Analytics Reports, saved once a day in the **Apple data** tab. Until they cover half of the downloads, App Store clicks decide |
 
 To set it up, or after any change to `apps-script.gs`:
 
@@ -124,8 +124,11 @@ The keys are kept in the script's properties, not in the sheet or the website, a
 **How the numbers work**
 
 - Revenue is what's left after Apple's fee and taxes. Creators get half of that (`CREATOR_CUT` in `links/metrics.js`).
+- **Paid** is people paying for the first time: trial conversions, intro offers and direct subscriptions in RevenueCat's Paid Subscriptions chart. Since launch, it's never less than today's subscribers.
+- App Store → Download only compares days when links were counted. Without Apple's reports it includes people from App Store search, so it can go over 100%.
+- Without Apple's reports, downloads are shared by App Store clicks (never more than were clicked), and the rest are **Not from a link**. Paid and revenue follow the downloads. All of it has a `~`, so don't pay creators from it.
 - Apple only names a link where it brought 5 or more people, and adds a little noise. The total for all links is complete, so the missing part is shared out: downloads by App Store clicks, and payments and revenue by downloads. Those numbers have a `~`.
-- A page is ranked under **Who pays**, or called a problem under **Drop-offs**, only when Apple named at least 80% of its number.
+- A page is ranked under **Who pays**, or called a problem in the **Funnel**, only when Apple named at least 80% of its number.
 - **Fix first** is the step furthest under its typical rate, when the gap is too big to be chance (95%). The typical rates and their sources are at the top of `links/metrics.js`. Nobody publishes one for Visit → App Store.
 - There's no free trial, so the dashboard goes straight from download to paid. A free month from a code counts as paid once it renews at a price.
 
