@@ -1,0 +1,121 @@
+// node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { google, apple, appleKey } from './fake-google.mjs';
+import * as M from '../links/metrics.js';
+import { demo } from '../links/demo.js';
+
+const tsv = (head, ...rows) => [head, ...rows].map(r => r.join('\t')).join('\n') + '\n';
+const DL = ['Date', 'App Name', 'Download Type', 'Source Type', 'Campaign', 'Counts'], DLS = DL.filter(c => c !== 'Campaign');
+const BUY = ['Date', 'Purchase Type', 'Source Type', 'Campaign', 'Purchases', 'Proceeds in USD', 'Sales in USD', 'Paying Users'];
+const EV = ['Event Date', 'Event Sub Type', 'Event Grouping', 'App Download Source Type', 'Campaign', 'Counts'];
+const files = {
+  'App Downloads Standard|DAILY': [
+    { date: '2026-12-21', text: tsv(DLS, ['2026-12-20', 'x', 'First-time Download', 'App referrer', 1]) }, // replaced by the next one
+    { date: '2026-12-22', text: tsv(DLS, ['2026-12-20', 'x', 'First-time Download', 'App referrer', 40], ['2026-12-20', 'x', 'First-time Download', 'App Store search', 10], ['2026-12-20', 'x', 'Redownload', 'App referrer', 99]) }],
+  'App Downloads Detailed|DAILY': [{ date: '2026-12-22', text: tsv(DL, ['2026-12-20', 'x', 'First-time Download', 'App referrer', 'sarah', 6], ['2026-12-20', 'x', 'First-time Download', 'App referrer', '', 9], ['2026-12-20', 'x', 'First-time Download', 'App referrer', '=EVIL()', 5]) }],
+  'App Downloads Detailed|WEEKLY': [{ date: '2026-12-22', text: tsv(DL, ['2026-12-14', 'x', 'First-time Download', 'App referrer', 'Sarah', 20]) }],
+  'App Store Purchases Standard|DAILY': [{ date: '2026-12-22', text: tsv(BUY.filter(c => c !== 'Campaign'), ['2026-12-20', 'In-app purchases', 'App referrer', 3, 74.5, 104.97, 3]) }],
+  'Subscription Event Standard|DAILY': [{ date: '2026-12-22', text: tsv(EV.filter(c => c !== 'Campaign'), ['2026-12-20', 'Free Trial Starts', 'Offer Starts', 'App referrer', 8], ['2026-12-20', 'Full Price from Free Trial', 'Paid Subscriptions from Offers', 'App referrer', 2],
+    ['2026-12-20', 'Full Price Subscription Starts', 'Paid Subscription Starts', 'App referrer', 1], ['2026-12-20', 'Entered Billing Retry from Free Trial', 'Entered Billing Issue', 'App referrer', 7]) }],
+};
+
+function connected() {
+  const key = appleKey(), g = google({ http: apple({ key, files }) });
+  g.owner({ type: 'link', slug: 'sarah', name: 'Sarah' });
+  const d = g.owner({ type: 'connect', service: 'apple', issuer: '69a6de70-0000-47e3-e053-5b8c7c11a4d1', kid: 'ABC1234567', p8: key.p8 });
+  return { g, d };
+}
+
+test('Apple: signs in, asks for reports, and saves them once', () => {
+  const { g, d } = connected();
+  assert.equal(d.ok, true, d.message);
+  assert.equal(g.triggers.length, 1);
+  const { apple: a } = g.owner({ type: 'sync' });
+  assert.equal(a.error, '');
+  const sum = (level, period, metric) => a.rows.filter(r => r[0] === level && r[1] === period && r[4] === metric).reduce((x, r) => x + r[5], 0);
+  assert.equal(sum('all', 'D', 'dl'), 50);
+  assert.equal(sum('campaign', 'D', 'dl'), 11);
+  assert.deepEqual([sum('all', 'D', 'usd'), sum('all', 'D', 'paid')], [74.5, 3]);
+  const again = g.owner({ type: 'sync' }).apple;
+  assert.equal(again.rows.length, a.rows.length);
+  assert.ok(!JSON.stringify(again).includes('PRIVATE KEY'));
+});
+
+test('a creator’s page uses Apple’s count, and shows no money', () => {
+  const { g } = connected();
+  g.owner({ type: 'sync' });
+  const page = g.post({ type: 'creator', key: g.owner({ type: 'dash' }).links[0].key });
+  assert.equal(page.downloads, 20);
+  assert.ok(!('apple' in page) && !('rc' in page) && !JSON.stringify(page).includes('usd'));
+});
+
+test('only the owner can connect, sync or read', () => {
+  const { g } = connected();
+  for (const type of ['dash', 'sync', 'connect', 'link', 'downloads']) assert.equal(g.post({ type, password: 'wrong' }).error, 'password');
+  assert.equal(g.post({ type: 'constructor' }).error, 'bad_email');
+});
+
+test('Apple: a bad key says so and saves nothing', () => {
+  const g = google({ http: apple({ key: appleKey(), files }) });
+  const send = p8 => g.owner({ type: 'connect', service: 'apple', issuer: '69a6de70-0000-47e3-e053-5b8c7c11a4d1', kid: 'ABC1234567', p8 });
+  assert.match(send(appleKey().p8).message, /didn’t accept/);
+  assert.match(send('hello').message, /isn’t an App Store Connect key/);
+  assert.equal(g.owner({ type: 'dash' }).apple.on, false);
+});
+
+test('RevenueCat: reads both kinds of chart, and one refused part leaves the rest', () => {
+  const t = Math.floor(Date.UTC(2026, 11, 20) / 1000);
+  const http = url => {
+    if (/\/projects$/.test(url)) return { body: { items: [{ id: 'proj1' }] } };
+    if (/overview/.test(url)) return { body: { metrics: [{ id: 'mrr', value: 120 }] } };
+    if (/benchmarks/.test(url)) return { code: 403, body: { message: 'no' } };
+    if (/charts\/revenue/.test(url)) { assert.match(decodeURIComponent(url), /"revenue_type":"proceeds"/); return { body: { values: [{ cohort: t, measure: 0, value: 29.7 }, { cohort: t, measure: 1, value: 1 }] } }; }
+    if (/actives_new/.test(url)) return { body: { values: [[t, 4]] } };
+    return { code: 403, body: { message: 'not allowed' } };
+  };
+  const { rc } = google({ http }).owner({ type: 'connect', service: 'revenuecat', key: 'sk_test' });
+  assert.deepEqual(rc.days, [['2026-12-20', { usd: 29.7, paid: 4 }]]);
+  assert.equal(rc.now.mrr, 120);
+  assert.match(rc.error, /not allowed/);
+});
+
+test('visits and campaigns land on the same page', () => {
+  const people = [{ slug: 'sarah', name: 'Sarah' }];
+  for (const [raw, page] of [['tt', 'tiktok'], ['l.instagram.com', 'instagram'], ['Sarah', 'sarah'], ['direct', 'website'], ['www.google.com', 'website'], ['Mahjong Dojo Website', 'website'], ['newsletter', 'newsletter']])
+    assert.equal(M.pageOf(raw, people), page, raw);
+});
+
+test('pages add up to the totals, and creators get half', () => {
+  const now = new Date(2026, 11, 27, 15).getTime(), m = M.model(demo(now)), to = new Date(2026, 11, 28).getTime(), from = new Date(2026, 10, 28).getTime();
+  const all = M.stats(m, '', from, to), list = M.pages(m, from, to), s = M.split(list, all.usd);
+  assert.ok(all.usd > 0 && s.cut > 0);
+  assert.ok(Math.abs(s.keep + s.cut - all.usd) < .01);
+  for (const p of list) assert.equal(p.cut, p.creator ? p.usd / 2 : 0);
+  for (const k of ['visits', 'dl', 'paid', 'usd']) { const sum = list.reduce((a, p) => a + p[k], 0); assert.ok(Math.abs(sum - all[k]) / all[k] < .03, `${k}: ${sum} of ${all[k]}`); }
+});
+
+test('what Apple hides is shared out, marked, and never ranked or called a problem', () => {
+  const { g } = connected();
+  const m = M.model(g.owner({ type: 'sync' })), from = new Date(2026, 11, 14).getTime(), to = new Date(2026, 11, 27).getTime();
+  const p = M.pages(m, from, to).find(x => x.page === 'sarah');
+  assert.ok(p.usd > 0 && p.usd <= 74.5);
+  assert.equal(M.isSure(p, 'usd'), false);
+  assert.ok(M.steps(m, 'sarah', from, to).every(s => s.state !== 'below'));
+});
+
+test('a step is only called a problem when the numbers are sure', () => {
+  assert.equal(M.judge(0, 10, .065), 'early');
+  assert.equal(M.judge(10, 1000, .065), 'below');
+  assert.equal(M.judge(65, 1000, .065), 'par');
+  assert.equal(M.judge(120, 1000, .065), 'above');
+  assert.equal(M.judge(0, 0, .065), 'none');
+});
+
+test('works with the script that’s live today', () => {
+  const m = M.model({ ok: true, visits: [[Math.floor(Date.now() / 36e5), 'open', 'tiktok', 3], [Math.floor(Date.now() / 36e5), 'tap', 'tiktok', 1]], links: [] });
+  const from = Date.now() - M.DAY, to = Date.now() + M.DAY, s = M.steps(m, '', from, to);
+  assert.equal(M.stats(m, '', from, to).dl, null);
+  assert.equal(s[0].rate, 1 / 3);
+  assert.deepEqual(s.slice(1).map(x => x.state), ['none', 'none']);
+});

@@ -14,7 +14,8 @@ export function svg(tag, attrs = {}, ...kids) {
   e.append(...kids);
   return e;
 }
-export const fmt = n => n.toLocaleString();
+const plain = n => n.toLocaleString();
+export const fmt = plain;
 export const hourName = h => new Date(2026, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
 export const dayName = d => d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 export function midnight(daysAgo) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - daysAgo); return d; }
@@ -47,11 +48,11 @@ function add(col, r) { col.v[r.group] = (col.v[r.group] || 0) + r.n; }
 
 /**
  * Stacked columns, one color per group, with a tooltip and a table of the same numbers.
- * groups are { id, name, color }; what is the thing counted ("visits"); legend shows the color key.
+ * groups are { id, name, color }; what is the thing counted ("visits"); legend shows the color key; show writes a number (as dollars, say).
  */
-export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, legend = true }) {
+export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, legend = true, show: fmt = plain }) {
   groups = groups.filter(g => cols.some(c => c.v[g.id]));
-  card.replaceChildren(el('h2', {}, title), el('p', { class: 'sub' }, sub));
+  card.replaceChildren(el('h2', {}, title), ...(sub ? [el('p', { class: 'sub' }, sub)] : []));
   if (!groups.length) { card.append(el('p', { class: 'msg' }, `No ${what} in this time yet.`)); return; }
   if (legend) card.append(el('div', { class: 'legend' }, ...groups.map(g => el('span', {}, el('i', { style: `background:${g.color}` }), g.name))));
 
@@ -62,7 +63,7 @@ export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, 
 
   const plot = el('div', { class: 'plot' });
   card.append(plot);
-  const W = plot.clientWidth || 640, H = 200, left = 14 + 7.5 * fmt(top).length, base = H - 24, head = 18;
+  const W = plot.clientWidth || 640, H = 200, left = 14 + 7 * fmt(top).length, base = H - 24, head = 18;
   const y = v => base - v / top * (base - head), band = (W - left) / cols.length, w = Math.min(24, Math.max(3, band * .68));
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'group', 'aria-label': title });
   for (let v = 0; v <= top; v += step) {
@@ -81,7 +82,7 @@ export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, 
     });
     if (totals[i] === max && totals.indexOf(max) === i) g.append(svg('text', { x: mid, y: y(max) - 6, 'text-anchor': 'middle', style: 'fill:var(--ink);font-weight:600' }, fmt(max)));
     g.append(svg('rect', { class: 'hit', x: left + band * i, y: head - 18, width: band, height: base - head + 18 }));
-    const show = () => {
+    const open = () => {
       tip.replaceChildren(el('div', {}, el('span', {}, c.full)), ...(parts.length ? parts.slice().reverse().map(q => el('div', {}, el('i', { style: `background:${q.color}` }), el('b', {}, fmt(c.v[q.id])), el('span', {}, q.name))) : [el('div', {}, el('b', {}, '0'), el('span', {}, what))]));
       if (parts.length > 1) tip.append(el('div', {}, el('i'), el('b', {}, fmt(totals[i])), el('span', {}, 'in total')));
       tip.hidden = false;
@@ -90,7 +91,7 @@ export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, 
       tip.style.left = Math.max(0, px + 14 + tw > plot.clientWidth ? px - tw - 14 : px + 14) + 'px';
     };
     const hide = () => { tip.hidden = true; };
-    g.addEventListener('pointerenter', show); g.addEventListener('focus', show);
+    g.addEventListener('pointerenter', open); g.addEventListener('focus', open);
     g.addEventListener('pointerleave', hide); g.addEventListener('blur', hide);
     if (ticks.includes(i)) s.append(svg('text', { x: mid, y: H - 6, 'text-anchor': 'middle' }, c.label));
     s.append(g);
@@ -98,7 +99,7 @@ export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, 
   plot.append(s, tip);
 
   const head2 = el('tr', {}, el('th', {}, unit), ...groups.map(g => el('th', {}, g.name)), el('th', {}, 'Total'));
-  card.append(el('details', {}, el('summary', {}, 'Show as a table'), el('div', { class: 'scroll' }, el('table', {}, head2,
+  card.append(el('details', {}, el('summary', {}, 'Table'), el('div', { class: 'scroll' }, el('table', {}, head2,
     ...cols.map((c, i) => el('tr', {}, el('td', {}, c.full), ...groups.map(g => el('td', {}, fmt(c.v[g.id] || 0))), el('td', {}, fmt(totals[i]))))))));
 }
 

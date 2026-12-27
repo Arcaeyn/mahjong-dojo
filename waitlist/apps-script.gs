@@ -151,9 +151,9 @@ function visits_(from, source) {
   return Object.keys(sums).map(k => JSON.parse(k).concat(sums[k]));
 }
 
-// Everything the owner's dashboard shows.
+// Everything the owner's dashboard shows. v: 2 tells the page that this script can connect to Apple and RevenueCat.
 function dashboard_() {
-  return { ok: true, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_() };
+  return { ok: true, v: 2, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_(), apple: appleData_(), rc: revenueCat_() };
 }
 
 // One creator's own page: only their link's numbers, since the start.
@@ -161,6 +161,9 @@ function creatorPage_(key) {
   key = String(key || '').trim();
   const me = key.length >= 20 && links_().find(l => l.key === key);
   if (!me) return { ok: false, error: 'key' };
+  // Apple's own count, once it's connected and higher than the number typed in by hand.
+  const apple = appleDownloads_(me.slug);
+  if (apple.count > (me.downloads || 0)) { me.downloads = apple.count; me.updated = apple.updated; }
   return { ok: true, slug: me.slug, name: me.name, added: me.added, downloads: me.downloads, updated: me.updated, visits: visits_(0, me.slug) };
 }
 
@@ -204,6 +207,7 @@ function doGet(e) {
 // POST: add a signup. Body is JSON: { email, name, phone, source, invite, website, variant }.
 // Visits are { type: 'visit', variant, source }. The dashboard sends { type: 'dash', password } to read the numbers
 // { type: 'link', password, slug, name } to make a link, and { type: 'downloads', password, slug, value } to save a download count.
+// { type: 'connect', password, service, ... } saves the Apple or RevenueCat key, and { type: 'sync', password } fetches Apple's new reports.
 // A creator's page sends { type: 'creator', key }.
 function doPost(e) {
   let v = {};
@@ -217,9 +221,11 @@ function doPost(e) {
     return json_({ ok: true });
   }
   if (v.type === 'creator') return json_(creatorPage_(v.key));
-  if (v.type === 'dash' || v.type === 'link' || v.type === 'downloads') {
+  const OWNER = { dash: dashboard_, link: () => addLink_(v.slug, v.name), downloads: () => setDownloads_(v.slug, v.value),
+    connect: () => connect_(v), sync: () => { syncApple(); return dashboard_(); } };
+  if (Object.prototype.hasOwnProperty.call(OWNER, v.type)) {
     if (!passwordOk_(v.password)) return json_({ ok: false, error: 'password' });
-    return json_(v.type === 'dash' ? dashboard_() : v.type === 'link' ? addLink_(v.slug, v.name) : setDownloads_(v.slug, v.value));
+    return json_(OWNER[v.type]());
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -298,4 +304,317 @@ function fixOldRewards() {
     }
   });
   Logger.log('Filled in Free months for ' + fixed + ' rows.');
+}
+
+/* ---------- Apple and RevenueCat (downloads, sales and revenue for the dashboard) ---------- */
+//
+// Keys are pasted into the dashboard's Connections window and kept in this script's properties
+// (Project settings > Script properties). They're never sent back to the web page.
+//
+// Apple: App Store Connect's Analytics Reports. The "Detailed" reports name the campaign (our link) behind each download
+// and sale, but leave out rows with fewer than 5 people. The "Standard" reports have everything, without names.
+// Both are saved in the "Apple data" tab, once a day.
+
+const APP_ID = '6841078554';
+const APPLE_SHEET = 'Apple data';
+const APPLE_HEADERS = ['Report', 'Level', 'Period', 'Date', 'Name', 'Metric', 'Value', 'Processed'];
+const APPLE_REPORTS = [
+  { id: 'downloads', name: /^app( store)? downloads? (standard|detailed)$/i },
+  { id: 'purchases', name: /^app store purchases? (standard|detailed)$/i },
+  { id: 'events', name: /subscription events? (standard|detailed)$/i },
+];
+const SYNC_MS = 4 * 60 * 1000; // Google stops a script after 6 minutes; what's left is fetched next time
+
+// Run this once from the editor after pasting a new version (pick "setup" at the top, then Run), so Google asks for permission.
+function setup() {
+  UrlFetchApp.fetch('https://api.appstoreconnect.apple.com/', { muteHttpExceptions: true });
+  if (props_().getProperty('ASC_P8')) dailySync_();
+  Logger.log('Ready. Now deploy: Deploy > Manage deployments > Edit > New version.');
+}
+
+function props_() { return PropertiesService.getScriptProperties(); }
+
+function dailySync_() {
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'syncApple'))
+    ScriptApp.newTrigger('syncApple').timeBased().everyDays(1).atHour(6).create();
+}
+
+function connect_(v) {
+  const p = props_();
+  try {
+    if (v.service === 'revenuecat') {
+      CacheService.getScriptCache().remove('rc');
+      if (v.off) { ['RC_KEY', 'RC_PROJECT'].forEach(k => p.deleteProperty(k)); return dashboard_(); }
+      const key = String(v.key || '').trim();
+      if (!/^sk_/.test(key)) throw new Error('That needs to be a secret key. It starts with sk_.');
+      const project = (rcGet_('/projects', key).items || [])[0];
+      if (!project) throw new Error('RevenueCat didn’t list a project for this key.');
+      rcGet_(`/projects/${project.id}/metrics/overview`, key);
+      p.setProperties({ RC_KEY: key, RC_PROJECT: project.id });
+      return dashboard_();
+    }
+    if (v.service === 'apple') {
+      if (v.off) {
+        ['ASC_ISSUER', 'ASC_KID', 'ASC_P8'].forEach(k => p.deleteProperty(k));
+        ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'syncApple') ScriptApp.deleteTrigger(t); });
+        return dashboard_();
+      }
+      const k = { issuer: String(v.issuer || '').trim(), kid: String(v.kid || '').trim(), p8: String(v.p8 || '').trim() };
+      if (!/^[0-9a-f-]{36}$/i.test(k.issuer) || !/^[A-Z0-9]{8,14}$/i.test(k.kid)) throw new Error('Check the Issuer ID and Key ID.');
+      const token = jwt_(k);
+      ascGet_(`/v1/apps/${APP_ID}?fields[apps]=name`, token);
+      requestReports_(token);
+      p.setProperties({ ASC_ISSUER: k.issuer, ASC_KID: k.kid, ASC_P8: k.p8 });
+      p.deleteProperty('ASC_ERROR');
+      dailySync_();
+      return dashboard_();
+    }
+    return { ok: false, error: 'connect', message: 'Unknown service.' };
+  } catch (err) { return { ok: false, error: 'connect', message: String(err.message || err).slice(0, 300) }; }
+}
+
+function appleSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(APPLE_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(APPLE_SHEET); sh.appendRow(APPLE_HEADERS); sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function saveApple_(rows) {
+  const sh = appleSheet_(), wide = APPLE_HEADERS.length, more = rows.length + 1 - sh.getMaxRows();
+  if (more > 0) sh.insertRowsAfter(sh.getMaxRows(), more);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, wide).clearContent();
+  // Text, so dates and campaign names stay as they are.
+  if (rows.length) sh.getRange(2, 1, rows.length, wide).setNumberFormat('@').setValues(rows);
+}
+
+function appleRows_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(APPLE_SHEET), n = sh ? sh.getLastRow() - 1 : 0;
+  return n > 0 ? sh.getRange(2, 1, n, APPLE_HEADERS.length).getValues() : [];
+}
+
+function appleData_() {
+  const p = props_();
+  if (!p.getProperty('ASC_P8')) return { on: false };
+  return { on: true, synced: Number(p.getProperty('ASC_SYNCED')) || null, error: p.getProperty('ASC_ERROR') || '',
+    rows: appleRows_().map(r => [r[1], r[2], r[3], r[4], r[5], Number(r[6]) || 0]) };
+}
+
+// A link's downloads since the start. Daily, weekly and monthly rows cover the same downloads, and each leaves out small groups, so take the biggest.
+function appleDownloads_(slug) {
+  const sums = {};
+  appleRows_().forEach(r => { if (r[1] === 'campaign' && r[5] === 'dl' && String(r[4]).toLowerCase() === slug) sums[r[2]] = (sums[r[2]] || 0) + Number(r[6]); });
+  return { count: Math.max(0, ...Object.keys(sums).map(k => sums[k])), updated: Number(props_().getProperty('ASC_SYNCED')) || null };
+}
+
+// Asks Apple to start making reports: daily from now on, plus one set with everything so far. The first ones take 1 to 2 days.
+function requestReports_(token) {
+  const list = () => ascAll_(`/v1/apps/${APP_ID}/analyticsReportRequests?limit=50`, token);
+  const usable = (all, type) => all.some(r => r.attributes.accessType === type && !(type === 'ONGOING' && r.attributes.stoppedDueToInactivity));
+  const have = list(), missing = ['ONGOING', 'ONE_TIME_SNAPSHOT'].filter(t => !usable(have, t));
+  missing.forEach(accessType => ascGet_('/v1/analyticsReportRequests', token, { data: { type: 'analyticsReportRequests', attributes: { accessType },
+    relationships: { app: { data: { type: 'apps', id: APP_ID } } } } }));
+  return missing.length ? list() : have;
+}
+
+// Fetches Apple's new reports into the "Apple data" tab. Runs once a day by itself, and when the dashboard is opened with old numbers.
+function syncApple() {
+  const p = props_();
+  if (!p.getProperty('ASC_P8')) return;
+  // Not the script lock: signups and new links wait for that one.
+  const lock = LockService.getUserLock();
+  if (!lock.tryLock(500)) return;
+  const started = Date.now();
+  try {
+    const token = jwt_({ issuer: p.getProperty('ASC_ISSUER'), kid: p.getProperty('ASC_KID'), p8: p.getProperty('ASC_P8') });
+    const seen = JSON.parse(p.getProperty('ASC_SEEN') || '{}'), todo = [];
+    requestReports_(token).forEach(req => {
+      if (req.attributes.stoppedDueToInactivity) return;
+      ascAll_(`/v1/analyticsReportRequests/${req.id}/reports?limit=200`, token).forEach(rep => {
+        const kind = APPLE_REPORTS.find(k => k.name.test(rep.attributes.name));
+        if (!kind) return;
+        const level = /detailed$/i.test(rep.attributes.name) ? 'campaign' : 'all';
+        (level === 'all' ? ['DAILY'] : ['DAILY', 'WEEKLY', 'MONTHLY']).forEach(period =>
+          ascAll_(`/v1/analyticsReports/${rep.id}/instances?filter[granularity]=${period}&limit=200`, token).forEach(i => {
+            const key = `${rep.id}|${period}`, processed = i.attributes.processingDate;
+            if (!seen[key] || processed > seen[key]) todo.push({ key, kind: kind.id, level, period: period[0], processed, id: i.id });
+          }));
+      });
+    });
+    todo.sort((a, b) => a.processed < b.processed ? -1 : a.processed > b.processed ? 1 : 0);
+
+    // The tab as { "downloads|all|D|2026-12-20": rows }. A newer report replaces an older one for the same dates.
+    const book = {};
+    appleRows_().forEach(r => { const k = r.slice(0, 4).join('|'); (book[k] = book[k] || []).push(r); });
+    const before = Object.assign({}, seen);
+    let done = 0, failed = null;
+    for (const t of todo) {
+      if (Date.now() - started > SYNC_MS) break;
+      const fresh = {};
+      try { ascAll_(`/v1/analyticsReportInstances/${t.id}/segments?limit=200`, token).forEach(s => readReport_(fetchReport_(s.attributes.url), t, fresh)); }
+      catch (err) { failed = err; break; }
+      Object.keys(fresh).forEach(k => { if (!book[k] || String(book[k][0][7]) <= t.processed) book[k] = fresh[k]; });
+      seen[t.key] = t.processed;
+      done++;
+    }
+    // Stopped early: fetch the rest of that day again next time.
+    todo.slice(done).forEach(t => { if (seen[t.key] >= t.processed) { if (before[t.key]) seen[t.key] = before[t.key]; else delete seen[t.key]; } });
+    if (done) {
+      saveApple_([].concat(...Object.keys(book).sort().map(k => book[k])));
+      p.setProperty('ASC_SEEN', JSON.stringify(seen));
+    }
+    if (failed) throw failed;
+    p.setProperty('ASC_SYNCED', String(Date.now()));
+    p.deleteProperty('ASC_ERROR');
+  } catch (err) {
+    p.setProperty('ASC_ERROR', String(err.message || err).slice(0, 300));
+  } finally { lock.releaseLock(); }
+}
+
+function fetchReport_(url) {
+  const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Apple’s report download failed (' + r.getResponseCode() + ').');
+  return Utilities.ungzip(r.getBlob().setContentType('application/x-gzip')).getDataAsString();
+}
+
+// Adds up one report file by date, name (campaign or source type) and metric, into out.
+function readReport_(text, t, out) {
+  const lines = text.split(/\r?\n/).filter(l => l), head = (lines.shift() || '').split('\t').map(h => h.trim().toLowerCase());
+  const col = (...names) => names.map(n => head.indexOf(n)).find(i => i >= 0);
+  const at = { date: col('date', 'event date'), name: t.level === 'campaign' ? col('campaign') : col('source type', 'app download source type'),
+    type: col('download type', 'event sub type'), group: col('event grouping'), n: col('counts', 'purchases'), usd: col('proceeds in usd'), payers: col('paying users') };
+  if (at.date === undefined || at.n === undefined || (t.level === 'campaign' && at.name === undefined)) throw new Error('Apple changed the columns of its ' + t.kind + ' report.');
+  const sums = {};
+  lines.forEach(line => {
+    const c = line.split('\t'), date = c[at.date], name = at.name === undefined ? '' : String(c[at.name] || '').trim();
+    if (t.level === 'campaign' && (!name || /^(null|n\/a)$/i.test(name))) return;
+    const add = (metric, v) => { v = Number(v) || 0; if (v) { const k = JSON.stringify([date, name, metric]); sums[k] = (sums[k] || 0) + v; } };
+    if (t.kind === 'downloads') { if (/^first/i.test(c[at.type])) add('dl', c[at.n]); }
+    else if (t.kind === 'purchases') { add('buys', c[at.n]); add('usd', c[at.usd]); add('payers', c[at.payers]); }
+    // New payers: subscriptions that began, plus offers (like a free month from a code) that turned into one.
+    else if (/^paid subscription starts|^paid subscriptions from offers/i.test(c[at.group]) || /^paid offer starts/i.test(c[at.type])) add('paid', c[at.n]);
+  });
+  Object.keys(sums).forEach(k => {
+    const [date, name, metric] = JSON.parse(k), key = [t.kind, t.level, t.period, date].join('|');
+    (out[key] = out[key] || []).push([t.kind, t.level, t.period, date, clean_(name, 80), metric, Math.round(sums[k] * 100) / 100, t.processed]);
+  });
+}
+
+// GET, or POST with a body. path can be a full link (Apple's "next" links are).
+function ascGet_(path, token, body) {
+  const r = UrlFetchApp.fetch(/^https:/.test(path) ? path : 'https://api.appstoreconnect.apple.com' + path.replace(/\[/g, '%5B').replace(/\]/g, '%5D'), Object.assign(
+    { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true }, body ? { method: 'post', contentType: 'application/json', payload: JSON.stringify(body) } : {}));
+  const code = r.getResponseCode();
+  if (code === 401) throw new Error('Apple didn’t accept the key. Check the Issuer ID, Key ID and file.');
+  if (code === 403) throw new Error('This Apple key can’t start reports. Make one with Admin access.');
+  let d = {};
+  try { d = JSON.parse(r.getContentText()); } catch (err) { /* handled below */ }
+  if (code >= 300) throw new Error('Apple: ' + ((d.errors && d.errors[0] && (d.errors[0].detail || d.errors[0].title)) || 'error ' + code));
+  return d;
+}
+
+function ascAll_(path, token) {
+  let out = [];
+  for (let next = path, i = 0; next && i < 20; i++) { const d = ascGet_(next, token); out = out.concat(d.data || []); next = d.links && d.links.next; }
+  return out;
+}
+
+/* Apple's sign-in token needs an ES256 signature, which Apps Script can't make by itself. This is the standard P-256 math.
+   BigInt(...) instead of 1n, because the script editor doesn't accept the short form everywhere. */
+const B = x => BigInt(x), B0 = B(0), B1 = B(1), B2 = B(2), B3 = B(3);
+const P256 = { p: B('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'), n: B('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+  g: [B('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), B('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')] };
+const mod_ = (a, m) => { const r = a % m; return r < B0 ? r + m : r; };
+function inverse_(a, m) {
+  let [r0, r1, s0, s1] = [m, mod_(a, m), B0, B1];
+  while (r1) { const q = r0 / r1; [r0, r1] = [r1, r0 - q * r1]; [s0, s1] = [s1, s0 - q * s1]; }
+  return mod_(s0, m);
+}
+function addPoints_(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const p = P256.p;
+  if (a[0] === b[0] && mod_(a[1] + b[1], p) === B0) return null;
+  const m = a[0] === b[0] ? mod_((B3 * a[0] * a[0] - B3) * inverse_(B2 * a[1], p), p) : mod_((b[1] - a[1]) * inverse_(b[0] - a[0], p), p);
+  const x = mod_(m * m - a[0] - b[0], p);
+  return [x, mod_(m * (a[0] - x) - a[1], p)];
+}
+function timesG_(k) {
+  let out = null;
+  for (let q = P256.g; k; k >>= B1, q = addPoints_(q, q)) if (k & B1) out = addPoints_(out, q);
+  return out;
+}
+const hex_ = bytes => bytes.map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+const bytes_ = hex => hex.match(/../g).map(h => { const b = parseInt(h, 16); return b > 127 ? b - 256 : b; });
+const web64_ = x => Utilities.base64EncodeWebSafe(x).replace(/=+$/, '');
+
+function sign_(text, secretHex) {
+  const hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text), d = B('0x' + secretHex), n = P256.n;
+  for (;;) {
+    // A fresh secret number for every signature, made from the key, the message and a random ID.
+    const seed = hash.concat(bytes_(Utilities.getUuid().replace(/-/g, '')));
+    const k = mod_(B('0x' + hex_(Utilities.computeHmacSha256Signature(seed, bytes_(secretHex)))), n);
+    if (!k) continue;
+    const r = mod_(timesG_(k)[0], n), s = mod_(inverse_(k, n) * (B('0x' + hex_(hash)) + r * d), n);
+    if (r && s) return bytes_(r.toString(16).padStart(64, '0') + s.toString(16).padStart(64, '0'));
+  }
+}
+
+function jwt_(k) {
+  let der = '';
+  try { der = hex_(Utilities.base64Decode(k.p8.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''))); } catch (err) { /* handled below */ }
+  const secret = (/0201010420([0-9a-f]{64})/.exec(der) || [])[1];
+  if (!secret) throw new Error('That file isn’t an App Store Connect key. It’s named AuthKey_….p8.');
+  const now = Math.floor(Date.now() / 1000);
+  const text = web64_(JSON.stringify({ alg: 'ES256', kid: k.kid, typ: 'JWT' })) + '.' +
+    web64_(JSON.stringify({ iss: k.issuer, iat: now - 30, exp: now + 1080, aud: 'appstoreconnect-v1' }));
+  return text + '.' + web64_(sign_(text, secret));
+}
+
+function rcGet_(path, key) {
+  const r = UrlFetchApp.fetch('https://api.revenuecat.com/v2' + path, { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
+  const code = r.getResponseCode();
+  let d = {};
+  try { d = JSON.parse(r.getContentText()); } catch (err) { /* handled below */ }
+  if (code === 401) throw new Error('RevenueCat didn’t accept the key.');
+  if (code >= 300) throw new Error('RevenueCat: ' + (d.message || 'error ' + code));
+  return d;
+}
+
+// One RevenueCat chart as { "2026-12-20": value }. Only the chart's first measure is used.
+function rcChart_(name, key, project, extra) {
+  const day = t => Utilities.formatDate(new Date(t), 'UTC', 'yyyy-MM-dd');
+  const d = rcGet_(`/projects/${project}/charts/${name}?resolution=0&currency=USD&start_date=${day(Date.now() - DASH_DAYS * 864e5)}&end_date=${day(Date.now())}${extra || ''}`, key);
+  const out = {};
+  (d.values || []).forEach(v => {
+    // Real-time charts send { cohort, measure, value }, older ones [time, value, value...].
+    const [t, m, n] = Array.isArray(v) ? [v[0], 0, v[1]] : [v.cohort, v.measure || 0, v.value];
+    if (m === 0 && typeof t === 'number') out[day(t * 1000)] = Number(n) || 0;
+  });
+  return out;
+}
+
+function revenueCat_() {
+  const p = props_(), key = p.getProperty('RC_KEY'), project = p.getProperty('RC_PROJECT');
+  if (!key) return { on: false };
+  const cache = CacheService.getScriptCache(), saved = cache.get('rc');
+  if (saved) return JSON.parse(saved);
+  const out = { on: true, error: '', at: Date.now(), days: [], now: {}, ranks: [] };
+  // One part failing (say, a permission the key doesn't have) leaves the others working.
+  const attempt = (f, other) => { try { return f(); } catch (err) { out.error = out.error || String(err.message || err).slice(0, 300); return other; } };
+  const chart = (name, extra) => attempt(() => rcChart_(name, key, project, extra), {});
+  const parts = { usd: chart('revenue', '&selectors=' + encodeURIComponent('{"revenue_type":"proceeds"}')), paid: chart('actives_new'),
+    dl: chart('customers_new') };
+  const days = {};
+  Object.keys(parts).forEach(m => Object.keys(parts[m]).forEach(d => { (days[d] = days[d] || {})[m] = parts[m][d]; }));
+  out.days = Object.keys(days).sort().map(d => [d, days[d]]);
+  attempt(() => rcGet_(`/projects/${project}/metrics/overview`, key).metrics.forEach(m => { out.now[m.id] = m.value; }));
+  try {
+    out.ranks = rcGet_(`/projects/${project}/benchmarks`, key).metrics.filter(m => m.percentile_bucket && m.store === 'app_store')
+      .map(m => ({ name: m.metric_display_name, bucket: m.percentile_bucket, sure: m.is_eligible_for_benchmarking, category: m.comparison_category }));
+  } catch (err) { /* ranks are a bonus, and need their own permission */ }
+  cache.put('rc', JSON.stringify(out), out.error ? 60 : 900);
+  return out;
 }

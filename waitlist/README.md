@@ -99,20 +99,41 @@ Open `<ENDPOINT>?ab=1` to see visits, signups and the signup rate.
 People's links need no new page. GitHub Pages shows `404.html` for any address it doesn't know, and `links/links.js` reads the name from the address.
 Making a link on the dashboard only gives it a name there and checks that nobody else has it. Names that belong to pages or platforms are in `RESERVED` in `apps-script.gs`.
 
-## Traffic dashboard
+## Dashboard
 
-`https://mahjongdojo.app/dashboard` shows visits and App Store clicks by source, day and time of day, and makes links for people.
+`https://mahjongdojo.app/dashboard` follows people from a visit to a payment, by page and by creator. `dashboard?demo` shows it with made-up numbers.
+
+| Number | Comes from |
+|---|---|
+| Visits, App Store clicks | The **AB test visits** tab |
+| Downloads, paid, revenue, by page | Apple's Analytics Reports, saved once a day in the **Apple data** tab |
+| MRR, subscribers, new people, ranks | RevenueCat, live. It also fills in the totals until Apple's reports arrive |
 
 To set it up, or after any change to `apps-script.gs`:
 
 1. In the Google Sheet, open **Extensions → Apps Script**, replace everything with `apps-script.gs`, and save.
-2. **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same.
-3. Open the dashboard once and type anything as the password. This makes a **Dashboard** tab in the sheet with a random password in cell B1. Change that cell to change the password.
+2. Pick **setup** at the top, click **Run**, and allow access.
+3. **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same. (**New deployment** makes a new URL, which then has to go in `ENDPOINT` in `config.js`.)
+4. The password is in the **Dashboard** tab, cell B1. Change that cell to change it.
+5. On the dashboard, open **Connections** and add the two keys:
+   - **Apple:** a team key with Admin access. Admin is needed to ask Apple for the reports, and the first ones take 1 to 2 days.
+   - **RevenueCat:** a V2 secret key that can read charts metrics and project configuration.
 
-People's links are listed in the **Links** tab. Delete a row to take one off the dashboard (its address still opens the App Store).
+The keys are kept in the script's properties, not in the sheet or the website, and are never sent back to the page. Anyone who can edit the sheet can open the script and read them.
 
-**Creator pages.** Everyone with a link also has a private page, `mahjongdojo.app/creator#KEY`, with only their own visits, App Store clicks and downloads. Copy it from the dashboard's **Creators** table.
-The key is in the **Links** tab. Clear it to replace it with a new one, or delete the row to turn the page off.
-Downloads are typed into the dashboard by hand from App Store Connect (**Analytics > Acquisition > Campaigns**). Apple's downloadable report leaves out any row with fewer than 5 people, split by day, device, iOS version and country, so it would miss most of a small creator's downloads.
+**How the numbers work**
+
+- Revenue is what's left after Apple's fee and taxes. Creators get half of that (`CREATOR_CUT` in `links/metrics.js`).
+- Apple only names a link where it brought 5 or more people, and adds a little noise. The total for all links is complete, so the missing part is shared out: downloads by App Store clicks, and payments and revenue by downloads. Those numbers have a `~`.
+- A page is ranked under **Who pays**, or called a problem under **Drop-offs**, only when Apple named at least 80% of its number.
+- **Fix first** is the step furthest under its typical rate, when the gap is too big to be chance (95%). The typical rates and their sources are at the top of `links/metrics.js`. Nobody publishes one for Visit → App Store.
+- There's no free trial, so the dashboard goes straight from download to paid. A free month from a code counts as paid once it renews at a price.
+
+**Creators.** Links are listed in the **Links** tab. Delete a row to take one off the dashboard (its address still opens the App Store).
+Each creator also has a private page, `mahjongdojo.app/creator#KEY`, with only their own visits, clicks and downloads. It never shows revenue. Clear the key to replace it with a new one.
+Until Apple is connected, creators' downloads are typed into the Pages table by hand.
+
 The visit pages are `appstore` (sent straight to the App Store), `open` (saw the TikTok page), `tap` (pressed its button) and `hop` (used "Open in browser").
-The same device opening the same link again within 30 minutes isn't counted. Before this, only a device's first visit ever was saved.
+The same device opening the same link again within 30 minutes isn't counted.
+
+**Working on it:** `node tests/serve.mjs` runs the site with a pretend Google Sheet, and `node --test tests/` runs the tests.
