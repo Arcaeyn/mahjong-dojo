@@ -1,8 +1,11 @@
-// Access code screen. The web app only loads after the right code is entered once on this device.
-// Only a SHA-256 hash of the code is stored here (the code itself is not in the source).
+// Access code screen. The web app only loads after a right code is entered once on this device.
+// Only SHA-256 hashes of the codes are stored here (the codes themselves are not in the source).
 import { mascotSVG } from './mascot.js';
 
-const CODE_HASH = '701c0884e4f22d55e488c99aea37d99c612ff387489b04d55ebceaa83afddef9';
+const CODE_HASHES = [
+  '701c0884e4f22d55e488c99aea37d99c612ff387489b04d55ebceaa83afddef9',
+  '775645a9a97e385b07fe00e9cc73b3945e220732b19f026ad835108b93b008a0',
+];
 const KEY = 'mj.access';
 
 async function sha256(s) {
@@ -12,7 +15,7 @@ async function sha256(s) {
 
 const start = () => import('./app.js');
 
-if (localStorage.getItem(KEY) === CODE_HASH) {
+if (CODE_HASHES.includes(localStorage.getItem(KEY))) {
   start();
 } else {
   const app = document.getElementById('app');
@@ -34,7 +37,7 @@ if (localStorage.getItem(KEY) === CODE_HASH) {
   document.getElementById('gate-form').addEventListener('submit', async e => {
     e.preventDefault();
     const h = await sha256(input.value.trim().toUpperCase());
-    if (h === CODE_HASH) {
+    if (CODE_HASHES.includes(h)) {
       localStorage.setItem(KEY, h);
       app.innerHTML = '';
       start();
