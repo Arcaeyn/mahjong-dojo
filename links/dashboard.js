@@ -95,8 +95,9 @@ function render() {
   const now = (view.page && list.find(p => p.page === view.page)) || M.stats(m, view.page, from, to), steps = M.steps(m, view.page, from, to);
   renderNote();
   renderLead(now, list, from, to);
-  renderFlow(now, list, from, to);
-  renderSteps(steps, from, to);
+  const ch = channels(), by = M.stepsBy(m, ch.of, from, to), shown = ch.creators ? ofCreators(steps, by) : steps;
+  renderFlow(now, list, shown, from, to);
+  renderSteps(shown, ch, by);
   renderPages(list, now);
   renderMoney(from, to, now);
   renderDays(from, to);
@@ -155,12 +156,20 @@ function channels() {
   return { list: M.GROUPS.map(g => ({ ...g })), of: p => p.group };
 }
 
-function renderFlow(now, list, from, to) {
+/** With creators on screen, each step's rate is theirs too, not everyone's. */
+const ofCreators = (steps, by) => steps.map((s, i) => {
+  const a = by[i].reduce((n, r) => n + r.a, 0), b = by[i].reduce((n, r) => n + r.b, 0), sure = by[i].filter(r => r.sure).reduce((n, r) => n + r.a, 0) >= .8 * a;
+  return { ...s, a, b, sure, rate: a ? b / a : null, state: !a ? 'none' : sure ? M.judge(Math.min(a, b), a, s.bench) : 'guess', lost: a ? Math.max(0, a - b) : null, worth: null, extra: false };
+});
+const rateText = s => s.rate === null ? '–' : s.rate > 1 ? 'Over 100%' : (s.sure ? '' : '~') + pct(s.rate);
+
+function renderFlow(now, list, steps, from, to) {
   const ch = channels(), part = p => list.filter(q => ch.of(q) === p), add = (rows, k) => rows.reduce((a, p) => a + (p[k] || 0), 0);
   const sources = ch.list.map(c => { const rows = part(c.id); return { ...c, usd: add(rows, 'usd'), guess: rows.some(p => !M.isSure(p, 'usd')), sure: STAGES.map(([, k], i) => i < 2 || rows.reduce((a, p) => a + (p[k] || 0) * (p.sure[k] ?? 1), 0) >= .8 * add(rows, k)), v: STAGES.map(([, k]) => k === 'clicks' ? Math.min(add(rows, k), add(rows, 'visits')) : add(rows, k)) }; });
   const stages = STAGES.map(([name, k], i) => {
     const value = i < 2 || (m.ready && now[k] !== null) ? Math.round(sources.reduce((a, s) => a + s.v[i], 0)) : null;
-    return { name, value, ...(ch.creators ? { text: value === null ? '–' : (list.filter(ch.of).every(p => M.isSure(p, k)) ? '' : '~') + fmt(value) } : stageInfo(now, k, from, to)) };
+    const s = steps[i - 1];
+    return { name, value, rate: s && (s.rate > 1 ? '100%+' : rateText(s)), state: s?.state, ...(ch.creators ? { text: value === null ? '–' : (list.filter(ch.of).every(p => M.isSure(p, k)) ? '' : '~') + fmt(value) } : stageInfo(now, k, from, to)) };
   });
   // Gray is usually just people who didn't come from a link.
   const other = sources.find(s => s.id === 'other');
@@ -178,16 +187,10 @@ function renderFlow(now, list, from, to) {
 const STATE = { below: 'Below typical', above: 'Above typical', par: 'On par', early: 'Too early', guess: 'Estimate', plain: '', none: '' };
 const shortDay = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 /** Each step between two stages: its rate, how each channel does, and what to fix. */
-function renderSteps(steps, from, to) {
-  const ch = channels(), by = M.stepsBy(m, ch.of, from, to);
-  // Creators on screen: the big rates are theirs too, not everyone's.
-  if (ch.creators) steps = steps.map((s, i) => {
-    const a = by[i].reduce((n, r) => n + r.a, 0), b = by[i].reduce((n, r) => n + r.b, 0), sure = by[i].filter(r => r.sure).reduce((n, r) => n + r.a, 0) >= .8 * a;
-    return { ...s, a, b, sure, rate: a ? b / a : null, state: !a ? 'none' : sure ? M.judge(Math.min(a, b), a, s.bench) : 'guess', lost: a ? Math.max(0, a - b) : null, worth: null, extra: false };
-  });
+function renderSteps(steps, ch, by) {
   const fix = M.worst(steps);
   $('steps').replaceChildren(...steps.map((s, i) => {
-    const rate = s.rate === null ? '–' : s.rate > 1 ? 'Over 100%' : (s.sure ? '' : '~') + pct(s.rate), rows = by[i], known = rows.filter(r => r.sure);
+    const rate = rateText(s), rows = by[i], known = rows.filter(r => r.sure);
     const box = el('div', { class: 'card step ' + s.state }, el('div', { class: 'top' }, el('h2', {}, `${STAGES[i][0]} → ${STAGES[i + 1][0]}`), ...(STATE[s.state] ? [el('span', { class: 'chip ' + s.state }, s === fix ? 'Fix first' : STATE[s.state])] : [])),
       el('div', { class: 'r' }, el('b', {}, rate), ...(s.bench ? [el('a', { href: s.source, target: '_blank', rel: 'noopener', title: s.who }, `Typical ${pct(s.bench)}`)] : []), el('span', { class: 'grow' }), ...(s.lost ? [el('span', { class: 'dim' }, `${fmt(Math.round(s.lost))} left`)] : [])));
     if (known.length) {
@@ -248,11 +251,11 @@ function downloadsBox(p, guess) {
 
 function renderMoney(from, to, now) {
   const rows = M.moneyRows(m, view.page, from, to), whole = !view.page || rows.reduce((a, r) => a + r.n, 0) >= .8 * now.usd;
-  if (!m.ready || view.range === 1) { $('money').replaceChildren(card('Revenue'), m.ready ? empty('Pick 7 days or more') : el('div', { class: 'empty' }, connectButton())); return; }
-  if (view.page && (!rows.length || !whole)) { $('money').replaceChildren(card('Revenue'), empty('Only known for all pages')); return; }
+  if (!m.ready || view.range === 1) { $('money').replaceChildren(card('By day'), m.ready ? empty('Pick 7 days or more') : el('div', { class: 'empty' }, connectButton())); return; }
+  if (view.page && (!rows.length || !whole)) { $('money').replaceChildren(card('By day'), empty('Only known for all pages')); return; }
   const d = dayColumns(rows, span());
   d.cols.forEach(c => { if (c.v.usd < 0) c.v.usd = 0; });
-  chart($('money'), { ...d, title: 'Revenue', groups: [{ id: 'usd', name: 'Revenue', color: 'var(--accent)' }], what: 'revenue', legend: false, show: n => '$' + fmt(Math.round(n)) });
+  chart($('money'), { ...d, title: `By ${d.unit.toLowerCase()}`, mini: true, groups: [{ id: 'usd', name: 'Revenue', color: 'var(--accent)' }], what: 'revenue', legend: false, show: n => '$' + fmt(Math.round(n)) });
 }
 
 function renderDays(from, to) {

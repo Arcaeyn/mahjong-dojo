@@ -2,7 +2,7 @@
    Spacing steps are 8, 16, 24, 32, 48 (4 inside small controls). Type steps are 12, 14, 16, 24, 32 and the one huge number. */
 @font-face { font-family: 'Geist'; font-weight: 100 900; font-display: swap; src: url(../fonts/geist-latin.woff2) format('woff2'); }
 :root {
-  --t-s: 12px; --t-m: 14px; --t-l: 16px; --t-xl: 24px; --t-2xl: 32px; --t-huge: clamp(56px, 6.4vw, 96px);
+  --t-s: 12px; --t-m: 14px; --t-l: 16px; --t-xl: 24px; --t-2xl: 32px; --t-huge: 48px;
   --display: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --page: #f7f8f8; --ink: #111416; --ink2: #5b6367; --on: #ffffff;
   --tiktok: #16191b; --instagram: #8a3ffc; --rim: #16191b;
@@ -34,9 +34,10 @@ main { padding: 0 0 48px; gap: 0; }
 #app-msg, .note { margin: 16px 32px 0; }
 #app-msg:empty { display: none; }
 .note { padding: 8px 8px 8px 24px; border-radius: 16px; }
-.lead { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding: 32px 32px 0; }
-.total h2 { color: var(--ink2); font-size: var(--t-l); font-weight: 500; }
-.huge { font: 600 var(--t-huge)/1 var(--display); letter-spacing: -.05em; margin: 8px 0 24px -.04em; }
+.lead { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding: 24px 32px 0; }
+.total h2, #money h2 { color: var(--ink2); font-weight: 500; }
+#money .empty { min-height: 96px; } #money .top { margin: 0; }
+.huge { font: 600 var(--t-huge)/1 var(--display); letter-spacing: -.05em; margin: 4px 0 16px -.04em; }
 .keep { height: 8px; margin: 0 0 8px; gap: 4px; }
 .keys { gap: 0 24px; font-size: var(--t-m); }
 .keys i, .legend i { width: 8px; height: 8px; border-radius: 4px; margin-right: 8px; }
@@ -47,7 +48,7 @@ main { padding: 0 0 48px; gap: 0; }
 .badge { flex: none; display: block; overflow: visible; }
 .plot .badge, .plot .badge * { width: auto; }
 .badge path { fill: #fff; } .badge text { fill: #fff; font: 600 18px var(--display); }
-.flowbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 0 32px; margin: 48px 0 24px; }
+.flowbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 0 32px; margin: 16px 0; }
 .flowbar h2 { font: 600 var(--t-xl)/32px var(--display); letter-spacing: -.01em; }
 .top-one { display: flex; align-items: center; gap: 0; color: var(--ink2); white-space: pre; } .top-one .badge { margin-right: 8px; } .top-one b { color: var(--ink); font-weight: 600; }
 .flow text { font-size: var(--t-m); } .flow text.who { fill: var(--ink); font-weight: 600; }
@@ -56,13 +57,22 @@ main { padding: 0 0 48px; gap: 0; }
 .ribbon .stay { opacity: .1; } .ribbon .guess { opacity: .05; }
 .ribbon:hover .stay, .ribbon:focus-visible .stay { opacity: .2; }
 @media (prefers-color-scheme: dark) { .flow .glow { opacity: 1; filter: blur(12px) saturate(1.6) brightness(1.7); } .ribbon .stay { opacity: .13; } .ribbon .guess { opacity: .06; } }
-.at { position: absolute; top: 0; display: flex; flex-direction: column; pointer-events: none; }
+.at { position: absolute; top: 0; display: flex; flex-direction: column; padding: 12px 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); pointer-events: none; }
 .at > span { color: var(--ink2); }
-.at > b { font: 600 var(--t-2xl)/32px var(--display); letter-spacing: -.035em; }
-.at .d { position: absolute; top: 0; right: 0; font-size: var(--t-s); pointer-events: auto; }
+.at > b { font: 600 var(--t-xl)/32px var(--display); letter-spacing: -.03em; }
+.at .d { position: absolute; top: 12px; right: 16px; font-size: var(--t-s); pointer-events: auto; }
 .at .up { color: var(--good); } .at .down { color: var(--bad); }
-.at .spark { width: 100%; height: 24px; margin-top: 8px; color: var(--ink2); }
+.at .spark { width: 100%; height: 24px; margin-top: 4px; color: var(--ink2); }
 .at.off > b { color: var(--ink2); }
+/* The rate from one widget to the next */
+.turn { position: absolute; top: 0; height: 108px; display: grid; place-items: center; }
+.turn::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--axis); }
+.turn b { position: relative; padding: 0 8px; border-radius: 12px; font-size: var(--t-m); line-height: 24px; font-weight: 600; background: var(--page); box-shadow: 0 0 0 1px var(--axis); white-space: nowrap; }
+.turn.below b { color: var(--bad); box-shadow: 0 0 0 1px var(--bad); } .turn.above b { color: var(--good); box-shadow: 0 0 0 1px var(--good); }
+#flow > .legend { padding: 0 16px; margin-bottom: 16px; }
+/* Narrow windows and phones: compact widgets, with the rates under them */
+.small .at { padding: 8px; border-radius: 12px; } .small .at > b { font-size: var(--t-m); line-height: 24px; } .small .at > span { font-size: 11px; line-height: 16px; } .small .at .d { position: static; font-size: 11px; line-height: 16px; } .small .at .d:empty, .small .at .spark { display: none; }
+.small .turn { top: 76px; height: 24px; } .small .turn::before { display: none; } .small .turn b { font-size: var(--t-s); padding: 0 4px; }
 
 /* Conversions */
 .steps { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 32px; margin-top: 24px; }
@@ -96,15 +106,14 @@ th { padding: 0 0 8px 16px; font-size: var(--t-m); } td { padding: 12px 0 12px 1
 }
 @media (max-width: 900px) {
   .bar { flex-wrap: wrap; }
-  .lead, .last { grid-template-columns: minmax(0, 1fr); } .lead { gap: 32px; }
+  .lead, .last { grid-template-columns: minmax(0, 1fr); } .lead { gap: 16px; }
 }
 @media (max-width: 760px) {
   .bar { position: static; padding: 12px 16px; }
   .bar .seg { margin: 0; flex: 1 0 100%; } .bar .seg button { padding: 0 4px; } .bar select { flex: 1; width: auto; height: 32px; } .bar .tag { order: 7; }
   #app-msg, .note { margin-left: 16px; margin-right: 16px; } main { padding: 0 0 32px; }
-  .lead { padding: 24px 16px 0; } .flowbar, .steps, .body { padding-left: 16px; padding-right: 16px; } .flowbar { margin: 32px 0 16px; }
-  #flow > .legend { padding: 0 16px; margin-bottom: 16px; }
+  .lead { display: contents; } .total { padding: 16px 16px 0; } #money { order: 1; padding: 24px 16px 0; } .body { order: 2; } /* the graph goes under the funnel */
+  .flowbar, .steps, .body { padding-left: 16px; padding-right: 16px; } .flowbar { margin: 24px 0 16px; }
   .card { padding: 16px; } .scroll { margin: 0 -16px; padding: 0 16px; }
-  .at > b { font-size: var(--t-l); line-height: 24px; } .at > span { font-size: var(--t-s); line-height: 16px; } .at .d { position: static; line-height: 16px; min-height: 16px; } .at .spark { margin-top: 0; }
   .heat { gap: 2px; }
 }

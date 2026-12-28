@@ -23,13 +23,14 @@ export function tipFor(plot) {
 
 /**
  * People moving through the stages. Each channel comes in from its own logo on the left and leaves the screen on the right. What fades out is people leaving.
- * stages: [{ name, value, text, more: [nodes], lost }], sources: [{ id, name, color, person, v: [per stage], sure: [per stage] }]. value null = not connected yet.
+ * stages: [{ name, value, text, more: [nodes], rate, state }] (rate is the share that comes from the stage before), sources: [{ id, name, color, person, v: [per stage], sure: [per stage] }]. value null = not connected yet.
  * Parts that aren't sure (shared out, not counted per channel) are drawn fainter.
  * best is the id of the channel with the strongest ripples. power.js draws the light.
  */
 export function flow(box, { stages, sources, best, onPick }) {
-  const W = box.clientWidth || 700, small = W < 760, edge = small ? 16 : 32, head = small ? 104 : 120, gap = small ? 10 : 16, node = 6, dot = small ? 32 : 40, slot = dot + 8;
-  const label = small ? 64 : 136, bx = small ? edge + dot / 2 : 156, first = small ? 72 : Math.round(Math.max(264, W * .2));
+  const W = box.clientWidth || 700, small = W < 900, edge = small ? 16 : 32, head = small ? 112 : 144, gap = small ? 10 : 16, node = 6, dot = small ? 32 : 40, slot = dot + 8;
+  const bx = small ? edge + dot / 2 : 156, first = small ? 60 : Math.round(Math.max(232, W * .18));
+  const label = small ? Math.floor((W - edge - first - 3 * 8) / 4) : Math.round(Math.min(184, (W - edge - first - 3 * 72) / 4)); // room for the rates between the widgets
   const known = stages.filter(s => s.value !== null).length, list = sources.filter(s => s.v.slice(0, known).some(n => n > 0));
   const begins = list.map(q => q.v.findIndex(n => n > 0)), here = list.filter((_, j) => !begins[j]), late = list.length - here.length;
   const plotH = Math.max(small ? 224 : 344, here.length * (slot + gap)), floor = head + plotH, H = floor + 32 + late * slot;
@@ -85,7 +86,8 @@ export function flow(box, { stages, sources, best, onPick }) {
     s.append(g);
   });
 
-  plot.prepend(s, ...stages.map((st, i) => el('div', { class: 'at' + (i < known ? '' : ' off'), style: `left:${x(i)}px;width:${label}px` }, el('span', {}, st.name), el('b', {}, st.text), ...(st.more || []))));
+  plot.prepend(s, ...stages.map((st, i) => el('div', { class: 'at' + (i < known ? '' : ' off'), style: `left:${x(i)}px;width:${label}px` }, el('span', {}, st.name), el('b', {}, st.text), ...(st.more || []))),
+    ...stages.flatMap((st, i) => i && st.rate ? [el('div', { class: 'turn ' + (st.state || ''), title: `${stages[i - 1].name} → ${st.name}`, style: `left:${x(i - 1) + label}px;width:${x(i) - x(i - 1) - label}px` }, el('b', {}, st.rate))] : []));
   if (small) box.append(el('div', { class: 'legend' }, ...list.map(q => el('span', {}, el('i', { style: `background:${q.color}` }), q.name))));
   box.append(plot);
   forward = power(plot, { W, H, sources: light });
