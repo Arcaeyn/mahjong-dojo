@@ -3,28 +3,27 @@ import { renderStep, SELF_DRIVEN, autoFit, stepEnv } from './steps.js';
 import { tileEl, tileRow, parseFlat, settings as tileSettings, clearTileCache } from './tiles.js';
 import { sfx, setMuted, haptic, haptics, pop, confetti, sleep, countUp, shake } from './fx.js';
 import { h } from './dom.js';
-import { icon, flameIcon, boltIcon, starIcon, toriiIcon, tilesIcon, scrollIcon, profileIcon, crownIcon, beltIcon, beltFor, nextBelt, unitIcon, goalRing } from './icons.js';
+import { icon, flameIcon, boltIcon, starIcon, toriiIcon, targetIcon, scrollIcon, profileIcon, crownIcon, beltIcon, beltFor, nextBelt, unitIcon, goalRing } from './icons.js';
 import { mascotEl } from './mascot.js';
 import { PRACTICE_CARD, CARD_FAMILIES, CARD_TITLE, cardLineEl } from './card.js';
 import * as S from './state.js';
 import { P, save } from './state.js';
 import { runOnboarding } from './onboarding.js';
-import { sheet, confirmSheet } from './ui.js';
+import { sheet, confirmSheet, progressBar } from './ui.js';
+import { parlorsTab, playToast, coachPref } from './parlors.js';
+import { practiceTab } from './practice.js';
+import { cardTrainerHome, runCardTrainer, nextCardSession } from './trainer.js';
+import { tileSetsCard, giftPopup } from './tilescreens.js';
+import { eventBubbles, christmasSheet, wardrobeSheet } from './xmas.js';
+import { runTour } from './tour.js';
+import { bestVenue, daySeed, SALT } from './venues.js';
+import * as E from './events.js';
 
 const app = document.getElementById('app');
 const ISSUES = 'https://github.com/Arcaeyn/mahjong-dojo/issues/new';
-// Set this once the iOS app has a public App Store listing; "Love it!" will then link there.
-const APP_STORE_URL = '';
+const APP_STORE_URL = 'https://apps.apple.com/app/id6841078554';
+const onAndroid = /android/i.test(navigator.userAgent);
 
-// ---------- appearance ----------
-export function applyTheme() {
-  const t = localStorage.getItem('mj.theme') || '0';
-  const dark = t === '2' || (t === '0' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#121C21' : '#FFFFFF');
-}
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-applyTheme();
 tileSettings.labels = localStorage.getItem('mj.labels') !== '0';
 const syncVariant = () => { tileSettings.american = P.variant === 'american'; stepEnv.variant = P.variant; };
 syncVariant();
@@ -50,9 +49,9 @@ function root() {
     runOnboarding(scr, {
       enableReminders,
       onFinish: () => {
-        P.onboarded = true; save(); syncVariant();
+        P.onboarded = true; P.tourPending = true; save(); syncVariant();   // Pip shows the player around after their first lesson
         sfx.levelUp(); haptic.success();
-        home();
+        home(null, false);
         const idx = S.startIndex();
         setTimeout(() => runLesson(S.lessons()[idx]), 450);
       },
@@ -63,23 +62,27 @@ function root() {
 }
 
 // ---------- home / tabs ----------
-let currentTab = P.tab || 'learn';
-function home(justDone = null) {
+const TABS = [['practice', targetIcon, 'Practice'], ['guide', scrollIcon, 'Guide'], ['learn', null, 'Learn'], ['play', toriiIcon, 'Play'], ['profile', profileIcon, 'Profile']];
+let currentTab = TABS.some(t => t[0] === P.tab) ? P.tab : 'learn';
+function home(justDone = null, settled = true) {
   syncVariant();
   const scr = h('div', 'home');
   const body = h('div', 'home-body');
   const bar = h('nav', 'tabbar');
-  const TABS = [['learn', toriiIcon, 'Learn'], ['play', tilesIcon, 'Play'], ['guide', scrollIcon, 'Guide'], ['profile', profileIcon, 'Profile']];
+  // Practice and the card on the left, lessons in the big center button, parlors (the gate)
+  // beside Profile on the right.
   const renderBar = () => {
     bar.innerHTML = '';
     for (const [k, ic, lab] of TABS) {
-      const b = h('button', 'tab' + (currentTab === k ? ' on' : ''), `<span class="ti">${ic(currentTab === k, 28)}</span><span class="tl">${lab}</span>`);
+      const on = currentTab === k;
+      const b = h('button', `tab${on ? ' on' : ''}${k === 'learn' ? ' tab-learn' : ''}`, `<span class="ti">${ic ? ic(on, 28) : icon('book', 29)}</span><span class="tl">${lab}</span>`);
+      b.firstChild.dataset.tour = 'tab-' + k;
       b.setAttribute('aria-label', lab);
+      if (on) b.setAttribute('aria-current', 'page');
       b.addEventListener('click', () => {
-        if (currentTab === k) return;
-        currentTab = k; P.tab = k; save(); sfx.select(); haptic.tap();
-        renderBar(); renderTab();
-        bar.querySelector('.tab.on').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 350, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+        sfx.select(); haptic.tap();
+        if (currentTab !== k) showTab(k);
+        bar.querySelector('.tab.on .ti').animate([{ scale: 1 }, { scale: 1.14 }, { scale: 1 }], { duration: 350, easing: 'cubic-bezier(.2,1.4,.4,1)' });
       });
       bar.append(b);
     }
@@ -87,21 +90,36 @@ function home(justDone = null) {
   const renderTab = () => {
     body.innerHTML = '';
     body.className = 'home-body tab-' + currentTab;
-    const tab = h('div', 'tab-page');
+    const tab = h('div', 'tab-page'), scroll = h('div', 'tab-scroll');
+    const stats = statsBar(redraw); stats.dataset.tour = 'stats';
+    tab.append(stats, scroll);
     body.append(tab);
-    if (currentTab !== 'play') tab.append(statsBar(() => { renderBar(); renderTab(); }));
-    const scroll = h('div', 'tab-scroll');
-    tab.append(scroll);
     if (currentTab === 'learn') learnTab(scroll, justDone);
-    else if (currentTab === 'play') { tab.prepend(statsBar(() => { renderBar(); renderTab(); })); playTab(scroll); }
+    else if (currentTab === 'practice') practiceTab(scroll, { runLesson, launchDaily, openCard: () => openCard(nextCardSession()) });
+    else if (currentTab === 'play') parlorsTab(scroll, { launch: playRated, rerender: redraw });
     else if (currentTab === 'guide') guideTab(scroll);
-    else profileTab(scroll, () => { renderBar(); renderTab(); });
+    else profileTab(scroll, redraw);
     justDone = null;
   };
+  const redraw = () => { renderBar(); const top = body.querySelector('.tab-scroll')?.scrollTop || 0; renderTab(); body.querySelector('.tab-scroll').scrollTop = currentTab === 'learn' ? body.querySelector('.tab-scroll').scrollTop : top; };
+  const showTab = k => { if (currentTab === k) return; currentTab = k; P.tab = k; save(); renderBar(); renderTab(); };
   scr.append(h('div', 'dojo-bg'), body, bar);
   renderBar(); renderTab();
   setScreen(scr, 'back');
-  maybeAskEnjoy();
+  if (settled) greet(scr, showTab);
+}
+
+/** Things that wait for a quiet moment on the tabs: the tour, then the welcome gift, then the review question. */
+function greet(scr, showTab) {
+  const idle = () => scr.isConnected && scr.classList.contains('active') && !app.querySelector('.sheet-ov, .game-screen, .tour, .gift-popup');
+  const gift = delay => setTimeout(() => { if (idle() && !P.tourPending && !P.tileGift) giftPopup(scr, () => home()); }, delay);
+  if (P.tourPending) {
+    setTimeout(() => {
+      if (!idle() || !P.tourPending) return;
+      runTour(scr, { xmas: E.xmasActive(), american: P.variant === 'american', showTab }).then(() => { P.tourPending = false; save(); gift(700); });
+    }, 1100);
+  } else if (!P.tileGift) gift(1200);
+  else maybeAskEnjoy();
 }
 
 // ---------- stats bar ----------
@@ -171,15 +189,6 @@ function beltProgress(xp) {
   return el;
 }
 
-function progressBar(v, tint = 'jade', height = 16) {
-  const bar = h('div', 'pbar ' + tint);
-  bar.style.height = height + 'px';
-  const fill = h('div', 'pfill');
-  bar.append(fill);
-  requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.max(0, Math.min(1, v)) * 100}%`; }));
-  return bar;
-}
-
 // ---------- learn ----------
 const PATH = [0, -48, -72, -48, 0, 48, 72, 48];
 function learnTab(body, justDone) {
@@ -202,6 +211,7 @@ function learnTab(body, justDone) {
     banner.append(gbtn);
     sec.append(banner);
     const path = h('div', 'path');
+    if (ui === 0) path.append(eventBubbles({ launchDaily, openXmas: () => christmasSheet({ startLesson: () => runLesson(all[S.currentIndex()]), onClose: () => home() }) }));
     const base = gi;
     u.lessons.forEach((l, k) => {
       const idx = gi++;
@@ -230,7 +240,7 @@ function learnTab(body, justDone) {
         setTimeout(() => openPop && openPop.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
       });
       path.append(node);
-      if (isCur) currentEl = node;
+      if (isCur) { currentEl = node; node.dataset.tour = 'path'; }
       if (justDone === l.id) node.classList.add('just-done');
     });
     // practice island beside the 3rd lesson, on the open side of the curve
@@ -289,54 +299,6 @@ function unitGuide(u) {
   });
 }
 
-// ---------- play ----------
-function playTab(body) {
-  const am = P.variant === 'american';
-  let full = false;
-  const coachOn = () => localStorage.getItem('mj.coach') !== '0';
-  const wrap = h('div', 'play');
-  const head = h('div', 'play-head');
-  const kind = h('small', '', 'QUICK HAND');
-  head.append(kind, h('b', '', am ? 'American Mah Jongg' : 'Japanese Riichi'), h('span', '', am ? 'Charleston, Jokers & Mah Jongg vs. 3 bots' : 'Riichi, calls & real scoring vs. 3 bots'));
-  const fan = h('div', 'tile-fan');
-  const fanTiles = am ? [35, 22, 31, 34, 13, 33, 35] : [0, 13, 22, 31, 33, 27, 4];
-  fanTiles.forEach((t, i) => { const k = i - (fanTiles.length - 1) / 2; const el = tileEl(t, { noLabel: true }); el.style.setProperty('--k', k); fan.append(el); });
-  const fp = mascotEl('wave', 64); fp.classList.add('fan-pip'); fan.append(fp);
-  const pills = h('div', 'felt-pills');
-  const pill = (title, sub, ic, isFull) => {
-    const b = h('button', 'felt-pill', `${icon(ic, 16)}<span><b>${title}</b><small>${sub}</small></span>`);
-    b.onclick = () => { sfx.select(); haptic.tap(); full = isFull; sync(); };
-    return b;
-  };
-  const p1 = pill('Quick hand', am ? 'About 10 min' : 'About 3 min', 'bolt', false);
-  const p2 = pill(am ? 'Full game' : 'East round', am ? '4 hands' : '4+ hands', 'flag', true);
-  pills.append(p1, p2);
-  const sync = () => { p1.classList.toggle('on', !full); p2.classList.toggle('on', full); kind.textContent = full ? (am ? 'FULL GAME' : 'EAST ROUND') : 'QUICK HAND'; };
-  sync();
-  const deal = h('button', 'chunky gold tall', `${icon('play', 18)} Deal me in`);
-  deal.onclick = () => {
-    sfx.select();
-    const opts = am ? { variant: 'american', hands: full ? 4 : 1, coach: coachOn() } : { mode: full ? 'east' : 'single', coach: coachOn() };
-    launchGame(opts).then(() => home());
-  };
-  const coach = h('label', 'felt-toggle', `<span class="ft-ic">${icon('cap', 18)}</span><span class="ft-txt"><b>Coach mode</b><small>${am ? 'Closest hands, discard hints, call advice' : 'Discard hints, safe tiles, warnings'}</small></span>`);
-  coach.append(toggleInput(coachOn(), v => { localStorage.setItem('mj.coach', v ? '1' : '0'); }));
-  const practice = h('div', 'felt-practice', '<small>PRACTICE</small>');
-  const row = h('div', 'ft-row');
-  const trainer = (title, sub, t, lesson) => {
-    const b = h('button', 'felt-trainer', `${tileEl(t, { noLabel: true, cls: 'tr-tile' }).outerHTML}<span><b>${title}</b><small>${sub}</small></span>`);
-    b.onclick = () => { sfx.select(); runLesson(lesson, { endless: true }); };
-    return b;
-  };
-  if (am) row.append(trainer('Charleston', 'Pass the right 3', 34, TRAINERS.charleston), trainer('Jokers', 'Build groups', 35, TRAINERS.jokers));
-  else row.append(trainer('Discards', 'Best tile to toss', 3, TRAINERS.discard), trainer('Waits', 'Find winning tiles', 14, TRAINERS.waits));
-  practice.append(row);
-  wrap.append(head, fan, pills, deal, coach, practice);
-  if (P.handsPlayed > 0) wrap.append(h('div', 'play-foot', `${P.handsPlayed} hand${P.handsPlayed === 1 ? '' : 's'} played · ${P.handsWon} won`));
-  body.append(wrap);
-  [head, fan, pills, deal, coach, practice].forEach((x, i) => pop(x, i * 50));
-}
-
 function toggleInput(val, onChange) {
   const sw = h('span', 'switch' + (val ? ' on' : ''));
   sw.setAttribute('role', 'switch');
@@ -355,22 +317,27 @@ function toggleInput(val, onChange) {
 
 // ---------- guide ----------
 let guideSel = 0, guideFam = null;
+function openCard(session) {
+  const scr = h('div', '');
+  runCardTrainer(scr, session, () => home());
+  setScreen(scr);
+}
 function guideTab(body) {
-  const am = P.variant === 'american';
   const wrap = h('div', 'guide');
-  wrap.append(h('h1', 'page-title', 'Guide'));
-  const titles = am ? ['Rules', 'The card'] : ['Basics', 'Yaku'];
-  const seg = segmented(titles, guideSel, i => { guideSel = i; render(); });
-  wrap.append(seg);
-  const content = h('div', 'guide-content');
-  wrap.append(content);
   body.append(wrap);
+  if (P.variant === 'american') {
+    // Just the card trainer: the rules are taught in the lessons.
+    const head = h('div', 'guide-head', '<div class="grow"><h1 class="page-title">Learn the card</h1><p class="page-sub">Memorize every line, one section at a time.</p></div>');
+    head.append(mascotEl('think', 58));
+    wrap.append(head, cardTrainerHome(openCard), h('div', 'list-head whole', 'THE WHOLE CARD'), cardList());
+    return;
+  }
+  wrap.append(h('h1', 'page-title', 'Guide'));
+  const content = h('div', 'guide-content');
+  wrap.append(segmented(['Basics', 'Yaku'], guideSel, i => { guideSel = i; render(); }), content);
   const render = () => {
     content.innerHTML = '';
-    if (am && guideSel === 0) content.append(rulesList(AM_RULES));
-    else if (am) content.append(cardList());
-    else if (guideSel === 0) content.append(rulesList(RI_RULES));
-    else content.append(yakuList());
+    content.append(guideSel === 0 ? rulesList(RI_RULES) : yakuList());
     content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   };
   render();
@@ -387,16 +354,6 @@ function segmented(titles, sel, onPick) {
   return seg;
 }
 
-const AM_RULES = [
-  ['target', 'jade', 'The goal', 'Collect 14 tiles that match one line on the card exactly, then call “Mah Jongg!”'],
-  ['grid', 'blue', 'The tiles', '152 tiles: Craks, Bams and Dots 1–9, winds, dragons, 8 Flowers and 8 Jokers.'],
-  ['star', 'red', 'Jokers', 'Stand in for any tile in a group of 3 or more. Never in a pair or a single.'],
-  ['swap', 'purple', 'The Charleston', 'Before play, pass 3 tiles right, across, then left. An optional second round goes left, across, right.'],
-  ['hand', 'gold', 'Calling', 'Call any discard to finish a pung, kong or quint, then show it face up. Pairs and singles only for Mah Jongg.'],
-  ['cycle', 'jade', 'Joker swap', "On your turn, trade a real tile for a Joker in anyone's shown group."],
-  ['coins', 'blue', 'Paying', 'Discarder pays 2×, others 1×. Self-drawn: everyone pays 2×. No Jokers at all: double.'],
-  ['stop', 'red', 'Dead hands & wall games', 'Shown groups that fit no line make your hand dead. If the wall runs out, nobody wins.'],
-];
 const RI_RULES = [
   ['target', 'jade', 'The goal', '4 sets (runs or triplets) + 1 pair = 14 tiles. Seven pairs also wins.'],
   ['cycle', 'blue', 'Your turn', 'Draw 1, discard 1. You always end your turn with 13.'],
@@ -474,7 +431,10 @@ function profileTab(body, rerender) {
   const w = h('div', 'profile');
   const b = beltFor(P.xp), n = nextBelt(b);
   const top = h('div', 'prof-top');
-  top.append(mascotEl('happy', 70));
+  const pip = h(E.canDress() ? 'button' : 'div', 'prof-pip');
+  pip.append(mascotEl('happy', 70));
+  if (E.canDress()) { pip.setAttribute('aria-label', "Pip's wardrobe"); pip.onclick = () => wardrobeSheet(); }
+  top.append(pip);
   top.append(h('div', 'prof-name', `<b>${b.name}</b><span>${variantTitle(P.variant)} · ${P.lessonsCompleted} lesson${P.lessonsCompleted === 1 ? '' : 's'}</span>`));
   const gear = h('button', 'round-btn', icon('gear', 22));
   gear.setAttribute('aria-label', 'Settings');
@@ -496,11 +456,10 @@ function profileTab(body, rerender) {
   });
   const set = h('button', 'lip-card row-btn', `${icon('gear', 20)}<b>Settings</b><span class="grow"></span>${icon('chevron-right', 16)}`);
   set.onclick = () => settingsSheet(rerender);
-  const fb = h('button', 'lip-card row-btn', `${icon('heart', 20)}<b>Send feedback</b><span class="grow"></span>${icon('chevron-right', 16)}`);
-  fb.onclick = () => enjoySheet('feedback');
-  w.append(top, beltCard, h('h2', 'sec-h', 'Statistics'), grid, h('h2', 'sec-h', 'This week'), week, set, fb);
+  const sets = tileSetsCard(rerender);
+  w.append(top, beltCard, sets, h('h2', 'sec-h', 'Statistics'), grid, h('h2', 'sec-h', 'This week'), week, set);
   body.append(w);
-  [top, beltCard, grid, week, set, fb].forEach((x, i) => pop(x, i * 40));
+  [top, beltCard, sets, grid, week, set].forEach((x, i) => pop(x, i * 40));
 }
 
 // ---------- settings ----------
@@ -525,8 +484,6 @@ function settingsSheet(rerender) {
     course.append(row('Daily goal', goalSel));
 
     const look = section('Appearance');
-    const th = +(localStorage.getItem('mj.theme') || 0);
-    look.append(row('Theme', segmented(['System', 'Light', 'Dark'], th, i => { localStorage.setItem('mj.theme', String(i)); applyTheme(); })));
     look.append(row('Tile corner numbers', toggleInput(tileSettings.labels, v => { tileSettings.labels = v; localStorage.setItem('mj.labels', v ? '1' : '0'); clearTileCache(); changed = true; })));
 
     const feel = section('Sound & feel', haptics.supported ? '' : "This browser doesn't support vibration, so haptics have no effect here.");
@@ -550,7 +507,7 @@ function settingsSheet(rerender) {
     prog.append(row('Unlock all lessons', toggleInput(P.unlockAll, v => { P.unlockAll = v; save(); changed = true; }), 'Skip ahead if you know the basics'));
     const reset = h('button', 'set-danger', 'Reset progress');
     reset.onclick = async () => {
-      if (await confirmSheet({ title: 'Reset all progress?', text: 'Your stars, XP and streak go back to zero.', ok: 'Reset' })) { S.resetProgress(); changed = true; close(); }
+      if (await confirmSheet({ title: 'Reset all progress?', text: "Your stars, XP, streak and parlor points go back to zero. Pip's clothes and your tile sets stay.", ok: 'Reset' })) { S.resetProgress(); changed = true; close(); }
     };
     prog.append(reset);
 
@@ -585,7 +542,7 @@ setInterval(() => {
 
 // ---------- enjoy prompt ----------
 function maybeAskEnjoy() {
-  if (!P.onboarded || P.reviewAsked || P.lessonsCompleted < 3) return;
+  if (!P.onboarded || P.reviewAsked || P.tourPending || P.lessonsCompleted < 3) return;
   setTimeout(() => {
     if (!app.querySelector('.home.active') || app.querySelector('.sheet-ov, .game-screen')) return;
     P.reviewAsked = true; save();
@@ -624,9 +581,9 @@ function enjoySheet(start = 'ask') {
         setTimeout(() => ta.focus(), 300);
       } else if (which === 'love') {
         stage.append(mascotEl('cheer', 96), h('h3', 'sheet-title', 'That makes Pip so happy!'));
-        stage.append(h('p', 'sheet-text', APP_STORE_URL ? 'Mahjong Dojo is on the App Store too. A rating there helps other players find it.' : 'Thank you for learning with us. Tell a friend who wants to play!'));
-        if (APP_STORE_URL) { const a = h('a', 'chunky primary', 'Rate on the App Store'); a.href = APP_STORE_URL; a.target = '_blank'; a.rel = 'noopener'; stage.append(a); }
-        const back = h('button', APP_STORE_URL ? 'link-btn' : 'chunky primary', 'Back to the dojo'); back.onclick = () => { sfx.select(); close(); };
+        stage.append(h('p', 'sheet-text', !onAndroid ? 'Mahjong Dojo is on the App Store too. A rating there helps other players find it.' : 'Thank you for learning with us. Tell a friend who wants to play!'));
+        if (!onAndroid) { const a = h('a', 'chunky primary', 'Rate on the App Store'); a.href = APP_STORE_URL; a.target = '_blank'; a.rel = 'noopener'; stage.append(a); }
+        const back = h('button', !onAndroid ? 'link-btn' : 'chunky primary', 'Back to the dojo'); back.onclick = () => { sfx.select(); close(); };
         stage.append(back);
         sfx.levelUp(); confetti(stage, 30);
       } else {
@@ -837,6 +794,25 @@ function streakScreen(streak, onDone) {
 }
 
 // ---------- games ----------
+/** A game at a parlor table: it changes your points and can unlock parlors and tile sets. */
+async function playRated({ venue, full, coach, daily = false }) {
+  const am = P.variant === 'american';
+  const seed = daily ? daySeed(S.dayKey(), am ? SALT.american : SALT.riichi) : null;
+  const opts = am ? { variant: 'american', hands: full ? 4 : 1, coach, venue, seed } : { mode: full ? 'east' : 'single', coach, venue, seed };
+  const res = await launchGame(opts);
+  let toast = null;
+  if (res && res.msg) {
+    const { delta, unlocked } = S.applyRating({ won: res.msg.startsWith('You won'), wallGame: !!res.wallGame, venue, full });
+    let bonus = 0;
+    if (daily && !S.dailyDoneToday()) { S.markDailyDone(); bonus = 20; S.award(bonus); }
+    toast = { delta, unlocked, bonus, set: S.unlockEarnedSets().pop() };
+  }
+  home();
+  if (toast) setTimeout(() => playToast(app, toast), 600);
+}
+/** Today's deal: everyone gets the same tiles, at the fanciest table you've unlocked. */
+const launchDaily = () => playRated({ venue: bestVenue(P.rating), full: false, coach: coachPref.get(), daily: true });
+
 async function launchGame(opts, fromLesson = false) {
   const scr = h('div', 'game-screen');
   app.append(scr);
@@ -844,7 +820,7 @@ async function launchGame(opts, fromLesson = false) {
   let g;
   if (opts.variant === 'american') {
     const { AmericanGame } = await import('./american-game.js');
-    g = new AmericanGame(scr, { hands: opts.hands || 1, coach: opts.coach !== false });
+    g = new AmericanGame(scr, { ...opts, hands: opts.hands || 1, coach: opts.coach !== false });
   } else {
     const { Game } = await import('./game.js');
     g = new Game(scr, opts);

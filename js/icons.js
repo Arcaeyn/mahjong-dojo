@@ -66,6 +66,15 @@ const GLYPHS = {
   stack: `<path ${F} d="M12 2l10 5-10 5L2 7z"/><path ${F} opacity=".7" d="M4.5 10.8L12 14.5l7.5-3.7L22 12l-10 5-10-5z"/><path ${F} opacity=".45" d="M4.5 15.8L12 19.5l7.5-3.7L22 17l-10 5-10-5z"/>`,
   crown: `<path ${F} d="M2 7.5l5.5 4.5L12 4l4.5 8L22 7.5l-2 11.5H4z"/>`,
   share: `<path ${S} d="M12 15V3M7 8l5-5 5 5"/><path ${S} d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>`,
+  book: `<path ${F} d="M11 5.6C8.6 3.9 5.4 3.5 2.6 4.2 2.2 4.3 2 4.6 2 5v13.4c0 .5.5.9 1 .8 2.8-.5 5.6 0 8 1.6zM13 5.6c2.4-1.7 5.6-2.1 8.4-1.4.4.1.6.4.6.8v13.4c0 .5-.5.9-1 .8-2.8-.5-5.6 0-8 1.6z"/>`,
+  gift: `<rect x="2.5" y="7" width="19" height="4.6" rx="1.4" ${F}/><path ${F} d="M4 13h7v8.5H5.5A1.5 1.5 0 0 1 4 20zM13 13h7v7a1.5 1.5 0 0 1-1.5 1.5H13z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M12 6.5C10.5 2.5 6.5 1.5 6 4c-.4 2 3 2.6 6 2.5zM12 6.5C13.5 2.5 17.5 1.5 18 4c.4 2-3 2.6-6 2.5z"/>`,
+  eye: `<path ${F} fill-rule="evenodd" d="M12 5C6.5 5 2.8 9.2 1.5 12c1.3 2.8 5 7 10.5 7s9.2-4.2 10.5-7C21.2 9.2 17.5 5 12 5zm0 2.8a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4z"/><circle cx="12" cy="12" r="2.2" ${F}/>`,
+  palette: `<path ${F} fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19c1.4 0 2.2-1 2.2-2.1 0-1.300-.9-1.700-.9-2.800 0-1 .8-1.700 1.800-1.700H17a4.500 4.500 0 0 0 4.500-4.500C21.500 6 17.200 2.500 12 2.500zM6.800 13.200a1.600 1.600 0 1 1 0-3.200 1.600 1.600 0 0 1 0 3.200zm2.700-4.500a1.600 1.600 0 1 1 0-3.200 1.600 1.600 0 0 1 0 3.200zm5 0a1.600 1.600 0 1 1 0-3.200 1.600 1.600 0 0 1 0 3.200z"/>`,
+  pin: `<path ${F} d="M8 2.500h8a1 1 0 0 1 .6 1.800L15.300 5.300l.6 5 2.600 2.300c.7.600.2 1.800-.7 1.800H13v6l-1 1.800-1-1.800v-6H6.200c-.9 0-1.400-1.200-.7-1.800l2.600-2.300.6-5-1.300-1A1 1 0 0 1 8 2.500z"/>`,
+  'pin-off': `<path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M8.300 3.500h7.400l-1.500 1.300.7 6 2.700 2.500H6.400l2.700-2.500.7-6z"/><path stroke="currentColor" stroke-width="2.200" stroke-linecap="round" d="M12 14v6.500"/>`,
+  plus: `<path ${S} d="M12 5v14M5 12h14"/>`,
+  minus: `<path ${S} d="M5 12h14"/>`,
+  pencil: `<path ${F} d="M15.500 3.500l5 5L8.500 20.500l-5.800 1 .9-5.900z"/>`,
 };
 
 export function icon(name, size = 20, cls = '') {
@@ -101,6 +110,21 @@ export function starIcon(filled = true, size = 20) {
   return `<svg class="ic star-ic" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">
     <polygon points="${p}" fill="${filled ? 'var(--gold)' : 'var(--locked)'}"/>
     ${filled ? `<polygon points="${p}" fill="#FFE27A" transform="translate(19.5 21.5) scale(.45)"/>` : ''}</svg>`;
+}
+
+/** Practice tab: a target with an arrow in it. */
+export function targetIcon(active = true, size = 28) {
+  const ring = active ? 'var(--red)' : 'var(--locked-d)', face = active ? '#FFFBEF' : '#F1F2F4', arrow = active ? 'var(--jade-d)' : 'var(--locked-d)';
+  return `<svg class="ic" viewBox="0 0 28 28" width="${size}" height="${size}" aria-hidden="true">
+    <circle cx="14" cy="14" r="12" fill="${ring}"/><circle cx="14" cy="14" r="8.5" fill="${face}"/><circle cx="14" cy="14" r="5.25" fill="${ring}"/><circle cx="14" cy="14" r="2.25" fill="${active ? 'var(--gold)' : face}"/>
+    <path d="M16.6 11.4L24.700 3.300" stroke="${arrow}" stroke-width="2.400" stroke-linecap="round"/><path fill="${arrow}" d="M14.300 13.700L15.500 9.300 18.700 12.500Z"/></svg>`;
+}
+
+/** A gold medal with a tile on it: the icon for parlor points. */
+export function pointsIcon(size = 30) {
+  return `<svg class="ic points-ic" viewBox="0 0 30 31.500" width="${size}" height="${size * 1.05}" aria-hidden="true">
+    <circle cx="15" cy="16.500" r="15" fill="var(--gold-d)"/><circle cx="15" cy="15" r="15" fill="var(--gold)"/><circle cx="15" cy="15" r="11.500" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.800"/>
+    <rect x="9.600" y="8" width="10.800" height="13.800" rx="1.800" fill="#FFF8E8"/><path fill="var(--red)" d="M15 11.300l1.100 2.300 2.500.3-1.800 1.700.4 2.500-2.200-1.200-2.200 1.200.4-2.500-1.800-1.700 2.500-.3z"/></svg>`;
 }
 
 export function toriiIcon(active = true, size = 28) {

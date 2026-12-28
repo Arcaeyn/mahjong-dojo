@@ -2,6 +2,8 @@
 // Types 0-33: 0-8 man (characters), 9-17 pin (dots), 18-26 sou (bamboo),
 // 27-30 winds E S W N, 31-33 dragons white green red, 34 Flower, 35 Joker (American).
 
+import { activeSet, setNamed, setActive, installTileDefs, backMotif, themeDot, themeOneBam, themeFlower, themeJoker } from './tilesets.js';
+
 export const HONOR_CHARS = ['東', '南', '西', '北', '白', '發', '中'];
 export const HONOR_NAMES = ['East Wind', 'South Wind', 'West Wind', 'North Wind', 'White Dragon', 'Green Dragon', 'Red Dragon'];
 const MAN_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -51,7 +53,18 @@ export const parseFlat = s => parse(s).flat();
 export const parseTypes = s => parseFlat(s).map(x => x.t);
 
 // ---------- SVG art ----------
-const INK = '#1d2a44', RED = '#c8372d', GREEN = '#17845a', BLUE = '#2357a6', IVORY = '#fdf8ec';
+// Colors come from the tile set being drawn (see tilesets.js); useSet() points these at it.
+let INK, RED, GREEN, BLUE, IVORY, PIN_COL, SET;
+function useSet(set) {
+  if (SET === set) return;
+  SET = set; INK = set.ink; RED = set.red; GREEN = set.green; BLUE = set.blue; IVORY = set.faceBottom;
+  PIN_COL = {
+    1: [RED], 2: [GREEN, BLUE], 3: [BLUE, RED, GREEN], 4: [BLUE, GREEN, GREEN, BLUE],
+    5: [BLUE, GREEN, RED, GREEN, BLUE], 6: [GREEN, GREEN, RED, RED, RED, RED],
+    7: [GREEN, GREEN, GREEN, RED, RED, RED, RED], 8: Array(8).fill(BLUE),
+    9: [BLUE, BLUE, BLUE, RED, RED, RED, GREEN, GREEN, GREEN],
+  };
+}
 const CJK = `'Hiragino Mincho ProN','Yu Mincho','Noto Serif CJK JP','Songti SC',serif`;
 
 function coin(x, y, r, col) {
@@ -79,12 +92,6 @@ const PIN = {
   7: [[13, 11, 6.8], [30, 19, 6.8], [47, 27, 6.8], [19, 44, 6.8], [41, 44, 6.8], [19, 62, 6.8], [41, 62, 6.8]],
   8: [[19, 11, 6.8], [41, 11, 6.8], [19, 28, 6.8], [41, 28, 6.8], [19, 46, 6.8], [41, 46, 6.8], [19, 63, 6.8], [41, 63, 6.8]],
   9: [[14, 14, 7.3], [30, 14, 7.3], [46, 14, 7.3], [14, 37, 7.3], [30, 37, 7.3], [46, 37, 7.3], [14, 60, 7.3], [30, 60, 7.3], [46, 60, 7.3]],
-};
-const PIN_COL = {
-  1: [RED], 2: [GREEN, BLUE], 3: [BLUE, RED, GREEN], 4: [BLUE, GREEN, GREEN, BLUE],
-  5: [BLUE, GREEN, RED, GREEN, BLUE], 6: [GREEN, GREEN, RED, RED, RED, RED],
-  7: [GREEN, GREEN, GREEN, RED, RED, RED, RED], 8: Array(8).fill(BLUE),
-  9: [BLUE, BLUE, BLUE, RED, RED, RED, GREEN, GREEN, GREEN],
 };
 const SOU = {
   2: [[30, 20, 26], [30, 55, 26]],
@@ -130,13 +137,13 @@ function joker() {
     const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 === 0 ? 15 : 6.5;
     pts.push(`${(30 + Math.cos(a) * r).toFixed(2)},${(27 + Math.sin(a) * r).toFixed(2)}`);
   }
-  return `<polygon points="${pts.join(' ')}" fill="${RED}"/>` +
+  return (themeJoker(SET) || `<polygon points="${pts.join(' ')}" fill="${RED}"/>`) +
     `<text x="30" y="58.5" font-family="ui-rounded,'Nunito',system-ui,sans-serif" font-size="13.5" font-weight="900" text-anchor="middle" fill="${BLUE}">JOKER</text>` +
     `<line x1="14" y1="62" x2="46" y2="62" stroke="${GREEN}" stroke-width="2"/>`;
 }
 
 function inner(t, red) {
-  if (t === 34) return flower();
+  if (t === 34) return themeFlower(SET) || flower();
   if (t === 35) return joker();
   if (t < 9) {
     const n = t + 1;
@@ -145,11 +152,11 @@ function inner(t, red) {
   }
   if (t < 18) {
     const n = t - 8;
-    return PIN[n].map(([x, y, r], i) => coin(x, y, r, red ? RED : PIN_COL[n][i])).join('');
+    return PIN[n].map(([x, y, r], i) => { const col = red ? RED : PIN_COL[n][i]; return themeDot(x, y, r, col, SET) ?? coin(x, y, r, col); }).join('');
   }
   if (t < 27) {
     const n = t - 17;
-    if (n === 1) return bird();
+    if (n === 1) return themeOneBam(SET) || bird();
     const reds = SOU_RED[n] || [];
     return SOU[n].map(([x, y, h], i) => stick(x, y, h, red || reds.includes(i) ? RED : GREEN)).join('');
   }
@@ -167,41 +174,52 @@ function label(t) {
   if (t < 27) s = String((t % 9) + 1);
   else if (t < 31) s = 'ESWN'[t - 27];
   else return '';
-  return `<text x="4.5" y="11.5" font-family="ui-rounded,'Nunito',system-ui,sans-serif" font-size="10.5" font-weight="800" fill="#8a8170">${s}</text>`;
+  return `<text x="4.5" y="11.5" font-family="ui-rounded,'Nunito',system-ui,sans-serif" font-size="10.5" font-weight="800" fill="${SET.label}">${s}</text>`;
 }
 
 const cache = new Map();
 export const settings = { labels: true, american: false };
 
-export function tileSVG(t, red = false, back = false, noLabel = false) {
+export function tileSVG(t, red = false, back = false, noLabel = false, setId = null) {
+  const set = setId ? setNamed(setId) : activeSet();
   const lab = settings.labels && !noLabel && t < 31;
-  const key = back ? 'back' : `${t}|${red ? 1 : 0}|${lab ? 1 : 0}`;
+  const key = set.id + '|' + (back ? 'back' : `${t}|${red ? 1 : 0}|${lab ? 1 : 0}`);
   if (cache.has(key)) return cache.get(key);
+  installTileDefs();
+  useSet(set);
   let body;
   if (back) {
-    body = `<defs><linearGradient id="tb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26a07f"/><stop offset="1" stop-color="#1a8268"/></linearGradient></defs>` +
-      `<rect x="0" y="0" width="60" height="74" rx="8" fill="url(#tb)"/>` +
-      `<rect x="4" y="4" width="52" height="66" rx="6" fill="none" stroke="#5cc3a5" stroke-width="1.5"/>`;
+    body = `<rect x="0" y="0" width="60" height="74" rx="8" fill="url(#tb-${set.id})"/>` +
+      `<rect x="4" y="4" width="52" height="66" rx="6" fill="none" stroke="${set.backLine}" stroke-width="1.5"/>` + backMotif(set);
   } else {
     const art = inner(t, red);
-    body = `<rect x="0" y="0" width="60" height="74" rx="8" fill="${IVORY}"/>` +
-      `<rect x="1.5" y="1.5" width="57" height="71" rx="7" fill="none" stroke="#efe5cf" stroke-width="1.5"/>` +
+    body = `<rect x="0" y="0" width="60" height="74" rx="8" fill="url(#tf-${set.id})"/>` +
+      `<rect x="1.5" y="1.5" width="57" height="71" rx="7" fill="none" stroke="${set.faceEdge}" stroke-width="1.5"/>` +
       (lab ? `<g transform="translate(5 7.5) scale(.85)">${art}</g>` : art) +
       (red ? `<circle cx="53" cy="8" r="3" fill="${RED}"/>` : '') + (lab ? label(t) : '');
   }
   const svg = `<svg viewBox="0 0 60 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
-    `<rect x="0" y="5" width="60" height="75" rx="8" fill="#127a60"/>` +
-    `<rect x="0" y="3" width="60" height="74" rx="8" fill="#d9cdb2"/>` + body + `</svg>`;
+    `<rect x="0" y="5" width="60" height="75" rx="8" fill="${set.depth}"/>` +
+    `<rect x="0" y="3" width="60" height="74" rx="8" fill="${set.side}"/>` + body + `</svg>`;
   cache.set(key, svg);
   return svg;
 }
+/** Switch the whole app to another tile set; tiles already on screen are redrawn in place. */
+export function wearTileSet(id) {
+  setActive(id);
+  document.querySelectorAll('.tile:not([data-set])').forEach(el => {
+    if (el._draw) el.innerHTML = tileSVG(...el._draw);
+  });
+}
 export function clearTileCache() { cache.clear(); }
 
-// Create a tile element. opts: {red, back, side, size, cls}
+// Create a tile element. opts: {red, back, side, size, cls, noLabel, set}
 export function tileEl(t, opts = {}) {
   const el = document.createElement('div');
   el.className = 'tile' + (opts.side ? ' side' : '') + (opts.size ? ' ' + opts.size : '') + (opts.cls ? ' ' + opts.cls : '');
-  el.innerHTML = tileSVG(t, !!opts.red, !!opts.back, !!opts.noLabel);
+  el._draw = [t, !!opts.red, !!opts.back, !!opts.noLabel, opts.set || null];
+  if (opts.set) el.dataset.set = opts.set;
+  el.innerHTML = tileSVG(...el._draw);
   el.dataset.t = t;
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', opts.back ? 'face-down tile' : (settings.american ? americanName(t) : tileName(t)) + (opts.red ? ' (red five)' : ''));

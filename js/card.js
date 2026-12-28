@@ -59,38 +59,50 @@ export function randomSuits() {
   return a;
 }
 
-// ---------- the practice card (original hands, 14 tiles each) ----------
+// ---------- the practice card (original hands, 14 tiles each; same lines as the iOS app's MahjongCard.txt) ----------
 const LINES = [
-  ['2468', 'FF 2222a 4444a 6666a', 'X', 25],
-  ['2468', 'FF 2222a 4444b 6666c', 'X', 25],
-  ['2468', '222a 4444a 666a 8888a', 'X', 25],
+  ['Year', 'FFFF 2026a 222b 666c', 'X', 25],
+  ['Year', '2026a 2026b 666c DDDa', 'X', 30],
   ['2468', '22a 444a 66a 888a DDDDa', 'X', 25],
-  ['2468', '2468a 2468b 222c 888c', 'X', 30],
-  ['Like Numbers', 'FF 5555a 5555b 5555c', 'X', 25],
-  ['Like Numbers', '1111a 111b 1111c FFF', 'X', 30],
-  ['Consecutive Run', '11a 222a 3333a 444a 55a', 'X', 25],
-  ['Consecutive Run', 'FF 4444a 5555b 6666c', 'X', 25],
-  ['Consecutive Run', '111a 222b 3333c DDDDc', 'X', 25],
-  ['13579', '11a 333a 5555a 777a 99a', 'X', 25],
-  ['13579', '111a 3333b 555c 7777a', 'X', 25],
-  ['13579', 'FF 1111a 9999a 33b 55b', 'X', 30],
-  ['369', '333a 666a 9999a DDDDa', 'X', 25],
-  ['369', '333a 666a 9999b DDDDb', 'X', 25],
-  ['369', 'FF 3333a 6666b 9999c', 'X', 25],
-  ['Winds & Dragons', 'NNN EEEE WWWW SSS', 'X', 25],
-  ['Winds & Dragons', 'NN EEE WWW SS DDDD', 'X', 30],
-  ['Winds & Dragons', 'FF DDDDa DDDDb DDDDc', 'X', 25],
-  ['Quints', '11111a 22222b 3333c', 'X', 40],
-  ['Quints', 'FF 55555a 55555b 22c', 'X', 45],
-  ['Singles & Pairs', 'FF 11a 22a 33b 44b 55c DDc', 'C', 50],
-  ['Singles & Pairs', 'NN EE WW SS 22a 44b 66c', 'C', 50],
+  ['2468', 'FF 222a 444a 666b 888b', 'X', 25],
+  ['2468', '2222a 44a 66a 8888b DDb', 'X', 25],
+  ['2468', '222a 888a 4444b 6666c', 'X', 25],
+  ['2468', 'FF 22a 44a 666b 888b DDc', 'X', 30],
+  ['Like Numbers', 'FFFF 3333a 333b 333c', 'X', 25],
+  ['Like Numbers', 'FFF 4444a 4444b 444c', 'X', 25],
+  ['Like Numbers', '55a 55b 55c NNNN SSSS', 'X', 30],
+  ['Quints', 'FFFF 55555a 55555b', 'X', 45],
+  ['Quints', 'NNNNN 22222a DDDDb', 'X', 40],
+  ['Quints', '77777a 88888a 9999a', 'X', 45],
+  ['Consecutive Run', '111a 2222a 333a 4444a', 'X', 25],
+  ['Consecutive Run', 'FFF 333a 4444a 5555a', 'X', 25],
+  ['Consecutive Run', '55a 66a 777b 888b 9999c', 'X', 25],
+  ['Consecutive Run', '1111a 22a 3333b 44b DDc', 'X', 25],
+  ['Consecutive Run', '222a 333a 444b 555b NN', 'X', 25],
+  ['13579', '111a 333a 5555a DDDDa', 'X', 25],
+  ['13579', 'FFF 1111a 333b 5555c', 'X', 25],
+  ['13579', '77a 99a 777b 999b DDDDc', 'X', 25],
+  ['13579', '11a 55a 99a 1111b 9999b', 'X', 25],
+  ['13579', 'NNN 3333a 5555a SSS', 'X', 30],
+  ['Winds & Dragons', 'NNNN SSSS DDDa DDDb', 'X', 25],
+  ['Winds & Dragons', 'EEEE WWWW DDa DDb DDc', 'X', 25],
+  ['Winds & Dragons', 'FFFF NNN EEE DDDDa', 'X', 25],
+  ['Winds & Dragons', 'NEWS NNN SSS DDDDa', 'X', 30],
+  ['369', '3333a 666a 999a DDDDb', 'X', 25],
+  ['369', 'FF 333a 666b 999c DDDa', 'X', 25],
+  ['369', '33a 66a 99a 3333b 9999c', 'X', 25],
+  ['369', 'FFFF 3333a 6666b 99c', 'X', 30],
+  ['Singles & Pairs', '11a 33a 55a 77a 99a NN SS', 'C', 50],
+  ['Singles & Pairs', '22a 44a 66a 88a 22b 44b DDc', 'C', 50],
+  ['Singles & Pairs', 'NN EE WW SS DDa DDb DDc', 'C', 50],
+  ['Singles & Pairs', 'FF 33a 66a 99a 33b 66b 99b', 'C', 50],
 ];
 
 export const PRACTICE_CARD = LINES
   .map(([family, p, xc, v]) => parseHand(p, { family, concealed: xc === 'C', value: v }))
   .filter(hd => tileCount(hd) === 14);
 export const CARD_FAMILIES = [...new Set(PRACTICE_CARD.map(x => x.family))];
-export const CARD_TITLE = 'Practice card';
+export const CARD_TITLE = 'Dojo practice card';
 
 // ---------- rendering ----------
 

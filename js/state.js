@@ -1,5 +1,8 @@
 // Progress, like the iOS AppState: saved in localStorage, one object.
 import { unitsFor, lessonsFor } from './lessons.js';
+import { START_RATING, VENUES, venueNamed, isOpen, bestVenue, ratingChange } from './venues.js';
+import { CLASSIC, GIFT, EARNED_SETS } from './tilesets.js';
+import { wearTileSet } from './tiles.js';
 
 const KEY = 'mj.progress.v2';
 const OLD_KEY = 'mj.progress.v1';
@@ -28,6 +31,15 @@ const fresh = () => ({
   reviewAsked: false,
   unlockAll: false,
   tab: 'learn',
+  rating: START_RATING,     // parlor points
+  venueID: null,            // the parlor picked on the Play tab
+  dailyDone: [],            // days the daily hand was played (last 60)
+  tileSets: [],             // owned sets besides Classic Jade
+  tileGift: false,          // welcome gift opened
+  tourPending: null,        // true after onboarding, false once the tour is done
+  cardRecall: {},           // card line id -> 0...3
+  wardrobe: [], pipHat: null, pipNeck: null,   // "none" = taken off on purpose
+  xmasGifts: [],            // "2026:2026-12-27" for each gift opened
 });
 
 function load() {
@@ -120,7 +132,11 @@ export function recordHand(won, points) {
 }
 
 export function resetProgress() {
-  const keep = { onboarded: P.onboarded, variant: P.variant, dailyGoal: P.dailyGoal, reminderHour: P.reminderHour, experience: P.experience };
+  // Clothes and tile sets are keepsakes, not progress.
+  const keep = {
+    onboarded: P.onboarded, variant: P.variant, dailyGoal: P.dailyGoal, reminderHour: P.reminderHour, experience: P.experience, tourPending: P.tourPending,
+    wardrobe: P.wardrobe, pipHat: P.pipHat, pipNeck: P.pipNeck, xmasGifts: P.xmasGifts, tileSets: P.tileSets, tileGift: P.tileGift,
+  };
   Object.keys(P).forEach(k => delete P[k]);
   Object.assign(P, fresh(), keep);
   save();
@@ -143,3 +159,61 @@ export function weekXP() {
 }
 
 export const hourLabel = hr => new Date(2000, 0, 1, hr).toLocaleTimeString(undefined, { hour: 'numeric' });
+
+// ---------- tile sets ----------
+export const ownedSets = () => new Set([CLASSIC, ...P.tileSets]);
+export function equipSet(id) { if (ownedSets().has(id)) wearTileSet(id); }
+export function ownSet(id) { if (!P.tileSets.includes(id)) P.tileSets.push(id); }
+/** Opens the welcome gift: Sakura is yours and goes straight on. */
+export function claimTileGift() { ownSet(GIFT); P.tileGift = true; save(); equipSet(GIFT); }
+/** Adds every set your parlor points have reached. Returns the ones that are new. */
+export function unlockEarnedSets() {
+  const owned = ownedSets(), news = EARNED_SETS.filter(s => s.unlock <= P.rating && !owned.has(s.id));
+  if (news.length) { news.forEach(s => ownSet(s.id)); save(); }
+  return news;
+}
+
+// ---------- parlors ----------
+export function selectedVenue() {
+  const v = venueNamed(P.venueID);
+  return v && isOpen(v, P.rating) ? v : bestVenue(P.rating);
+}
+/** Applies a finished game to your points. Returns the change and any parlor it unlocked. */
+export function applyRating({ won, wallGame, venue, full }) {
+  const before = P.rating, after = Math.max(START_RATING, before + ratingChange({ won, wallGame, venue, full }));
+  P.rating = after; save();
+  return { delta: after - before, unlocked: [...VENUES].reverse().find(v => v.minRating > before && v.minRating <= after) || null };
+}
+
+// ---------- daily hand ----------
+const dayBack = k => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - k); return d; };
+export const dailyDoneToday = () => P.dailyDone.includes(dayKey());
+export function markDailyDone() {
+  if (dailyDoneToday()) return;
+  P.dailyDone = [...P.dailyDone, dayKey()].slice(-60); save();
+}
+/** Days in a row with the daily hand played (today counts once it's done). */
+export function dailyStreak() {
+  const done = new Set(P.dailyDone);
+  let k = done.has(dayKey()) ? 0 : 1, len = 0;
+  while (done.has(dayKey(dayBack(k)))) { len++; k++; }
+  return len;
+}
+/** This week, Monday first. */
+export function dailyWeek() {
+  const today = (new Date().getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = dayBack(today - i);
+    return { label: d.toLocaleDateString(undefined, { weekday: 'narrow' }), done: P.dailyDone.includes(dayKey(d)), isToday: i === today, future: i > today };
+  });
+}
+
+// ---------- card recall ----------
+export const LEARNED = 2, RECALL_MAX = 3;
+export const cardScore = hd => P.cardRecall[hd.id] || 0;
+export const cardLearned = hands => hands.filter(x => cardScore(x) >= LEARNED).length;
+export function recordRecall(hd, ok) {
+  const v = cardScore(hd);
+  P.cardRecall[hd.id] = ok ? Math.min(RECALL_MAX, v + 1) : Math.max(0, v - 1);
+  save();
+}
