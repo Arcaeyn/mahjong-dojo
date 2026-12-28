@@ -36,6 +36,7 @@ function setScreen(el, dir = 'fwd') {
   if (dir !== 'none') el.animate([{ transform: `translateX(${dir === 'fwd' ? 40 : dir === 'back' ? -40 : 0}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
   for (const o of old) {
     o.classList.remove('active');
+    o.inert = true;   // a double tap can't press the outgoing screen's button again
     o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).onfinish = () => o.remove();
   }
 }
@@ -716,6 +717,7 @@ function runLesson(lesson, { endless = lesson.id.startsWith('trainer-') || lesso
   });
 
   const complete = () => {
+    mode = 'done';
     const st = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
     const wasDone = S.isDone(lesson.id);
     const xp = wasDone ? 5 : 10 + st * 5;
@@ -802,7 +804,7 @@ async function playRated({ venue, full, coach, daily = false }) {
   const res = await launchGame(opts);
   let toast = null;
   if (res && res.msg) {
-    const { delta, unlocked } = S.applyRating({ won: res.msg.startsWith('You won'), wallGame: !!res.wallGame, venue, full });
+    const { delta, unlocked } = S.applyRating({ won: res.won ?? res.msg.startsWith('You won'), wallGame: !!res.wallGame, venue, full });
     let bonus = 0;
     if (daily && !S.dailyDoneToday()) { S.markDailyDone(); bonus = 20; S.award(bonus); }
     toast = { delta, unlocked, bonus, set: S.unlockEarnedSets().pop() };

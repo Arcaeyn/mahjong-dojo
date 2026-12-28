@@ -246,3 +246,14 @@ export function goalRing(progress, size = 28, lw = 5) {
       stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, progress))}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset .6s var(--spring)"/>
     ${done ? `<path d="M${size * 0.3} ${size * 0.52}l${size * 0.14} ${size * 0.14} ${size * 0.26}-${size * 0.3}" fill="none" stroke="var(--gold)" stroke-width="${size * 0.11}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg>`;
 }
+
+// ---------- the onboarding plan (PlanIcons.swift), on a 28-point grid ----------
+const plan = (size, body) => `<svg class="plan-ic" width="${size}" height="${size}" viewBox="0 0 28 28" aria-hidden="true">${body}</svg>`;
+/** Level: three rising bars with a star on the tallest. */
+export const levelIcon = (size = 28) => plan(size, [0, 1, 2].map(i => { const ht = 8 + i * 6, x = 3 + i * 8, y = 25 - ht; return `<rect x="${x}" y="${y + 1.4}" width="6.5" height="${ht}" rx="2.5" fill="var(--purple)" opacity=".55"/><rect x="${x}" y="${y}" width="6.5" height="${ht}" rx="2.5" fill="${i === 2 ? 'var(--purple)' : '#B59CF0'}"/>`; }).join('')
+  + '<path fill="var(--gold)" d="M22.300-.6l1.300 2.600 2.900.4-2.100 2 .5 2.900-2.600-1.400-2.600 1.400.5-2.900-2.100-2 2.900-.4z"/>');
+/** Practice time: a little alarm clock. */
+export const alarmIcon = (size = 28) => plan(size, [-1, 1].map(s => `<circle cx="${14 + s * 7.5}" cy="4.500" r="3.500" fill="var(--gold)"/><rect x="${12.9 + s * 7}" y="22.500" width="2.200" height="5" rx="1.100" fill="var(--red-d)" transform="rotate(${-s * 35} ${14 + s * 7} 25)"/>`).join('')
+  + '<circle cx="14" cy="16.200" r="10.500" fill="var(--red-d)"/><circle cx="14" cy="15" r="10.500" fill="var(--red)"/><circle cx="14" cy="15" r="7.500" fill="#FFFBEF"/><path d="M14 15V10M14 15l3.800 2.200" stroke="#243041" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="15" r="1.300" fill="var(--gold)"/>');
+/** No set needed: a phone with a tile on its screen. */
+export const phoneTileIcon = (size = 28) => plan(size, '<rect x="6" y="2.500" width="16" height="25" rx="4.500" fill="#1F2A3A"/><rect x="6" y="1.500" width="16" height="25" rx="4.500" fill="#243041"/><rect x="7.750" y="4" width="12.500" height="20" rx="2.600" fill="var(--jade)"/><rect x="11.750" y="4.900" width="4.500" height="1.400" rx=".7" fill="#243041"/><g transform="rotate(-8 14 15.500)"><rect x="10.250" y="11.300" width="7.500" height="10" rx="1.600" fill="#D9CDB2"/><rect x="10.250" y="10.500" width="7.500" height="10" rx="1.600" fill="#FFFBEF"/><circle cx="14" cy="15.500" r="2.200" fill="var(--red)"/><circle cx="14" cy="15.500" r="1.300" fill="#FFFBEF"/></g>');

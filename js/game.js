@@ -6,11 +6,11 @@ import { sfx, buzz, sleep, flyTo, confetti, countUp, pop, shake } from './fx.js'
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { mascotEl } from './mascot.js';
+import { VENUES, seededRandom } from './venues.js';
 
 const T = id => id >> 2;
 const RED_TYPES = new Set([4, 13, 22]);
 const isRed = id => id % 4 === 0 && RED_TYPES.has(id >> 2);
-const NAMES = ['You', 'Rin', 'Kai', 'Mei'];
 const WIND_CH = ['東', '南', '西', '北'];
 const byId = (a, b) => a - b;
 const ABORT = Symbol('abort');
@@ -18,7 +18,10 @@ const ABORT = Symbol('abort');
 export class Game {
   constructor(root, opts = {}) {
     this.root = root;
-    this.opts = Object.assign({ mode: 'single', coach: true }, opts);
+    this.opts = Object.assign({ mode: 'single', coach: true, venue: VENUES[0], seed: null }, opts);
+    this.venue = this.opts.venue;
+    this.names = this.venue.seatNames;
+    this.rnd = this.opts.seed == null ? Math.random : seededRandom(this.opts.seed);   // daily deals are seeded
     this.scores = [25000, 25000, 25000, 25000];
     this.dealer = 0; this.honba = 0; this.sticks = 0; this.roundWind = 27;
     this.aborted = false;
@@ -37,7 +40,7 @@ export class Game {
             const over = this.advance(res);
             if (this.opts.mode === 'single' || over) {
               if (this.opts.mode !== 'single') await this.showFinal();
-              resolve({ msg: this.summary(res) });
+              resolve({ msg: this.summary(res), ...this.rated(res) });
               return;
             }
           }
@@ -50,10 +53,16 @@ export class Game {
   async wait(ms) { await sleep(ms); if (this.aborted) throw ABORT; }
   abort() { this.aborted = true; if (this.pendingAsk) this.pendingAsk(null); this.finish && this.finish(null); }
 
+  /** What this game means for the parlor points. */
+  rated(res) {
+    if (this.opts.mode !== 'single' && this.finalOrder) return { won: this.finalOrder[0] === 0, wallGame: false };
+    return res.type === 'win' ? { won: res.winner === 0, wallGame: false } : { won: false, wallGame: true };
+  }
+
   summary(res) {
     if (res.type === 'win' && res.winner === 0) return `You won ${res.res.total.toLocaleString()} points. Natural!`;
     if (res.type === 'win' && res.from === 0) return 'You dealt in. It happens to everyone. Defense lesson time?';
-    if (res.type === 'win') return `${NAMES[res.winner]} won that one. Next time!`;
+    if (res.type === 'win') return `${this.names[res.winner]} won that one. Next time!`;
     return res.tenpai.includes(0) ? 'Draw: you were ready. Nice!' : 'Exhaustive draw. Nobody won.';
   }
 
@@ -79,6 +88,7 @@ export class Game {
     const r = this.root;
     r.innerHTML = '';
     r.classList.add('game');
+    for (const [k, x] of Object.entries({ '--felt-t': this.venue.feltTop, '--felt-b': this.venue.feltBottom })) r.style.setProperty(k, x);
     const top = h('header', 'g-top');
     this.exitBtn = h('button', 'icon-btn g-exit', icon('x', 18));
     this.exitBtn.setAttribute('aria-label', 'Leave game');
@@ -311,7 +321,7 @@ export class Game {
           if (!safest || d < safest.d || (d === safest.d && a.shanten < safest.a.shanten)) safest = { d, a };
         }
         this.hintT = safest.a.t;
-        this.coachMsg(`<b>${NAMES[threats[0].i]}</b> declared Riichi and you're ${best.shanten} away. Play safe: <b>${tileName(this.hintT)}</b>.`, 'warn');
+        this.coachMsg(`<b>${this.names[threats[0].i]}</b> declared Riichi and you're ${best.shanten} away. Play safe: <b>${tileName(this.hintT)}</b>.`, 'warn');
         return;
       }
       this.hintT = best.t;
@@ -390,7 +400,7 @@ export class Game {
 
   // ---------- hand flow ----------
   async playHand() {
-    const wall = E.shuffle([...Array(136).keys()]);
+    const wall = E.shuffle([...Array(136).keys()], this.rnd);
     this.dead = wall.splice(-14);
     this.wall = wall;
     this.doraInd = [this.dead[4]];
@@ -405,7 +415,7 @@ export class Game {
     this.renderInfo(); this.renderRivers(); this.renderHand();
     this.handEl.querySelectorAll('.tile').forEach((el, k) => pop(el, k * 35));
     for (let k = 0; k < 5; k++) setTimeout(() => sfx.tick(), k * 90);
-    this.coachMsg(this.dealer === 0 ? 'You\'re the dealer (East). You go first.' : `${NAMES[this.dealer]} is the dealer.`);
+    this.coachMsg(this.dealer === 0 ? 'You\'re the dealer (East). You go first.' : `${this.names[this.dealer]} is the dealer.`);
     await this.wait(700);
     let needDraw = true;
     for (;;) {
@@ -508,6 +518,8 @@ export class Game {
   }
 
   botChoose(p) {
+    // Bots at easier tables sometimes throw a loose tile.
+    if (this.venue.mistakeRate > 0 && !p.forbid && Math.random() < this.venue.mistakeRate) return p.hand[Math.floor(Math.random() * p.hand.length)];
     const types = p.hand.map(T);
     const c = E.counts(types);
     const an = E.discardAnalysis(c, p.melds.length, this.visibleOthers(p.i)).filter(a => !(p.forbid && p.forbid.has(a.t)));
@@ -700,7 +712,7 @@ export class Game {
       if (iWon) tt.append(mascotEl('cheer', 46));
       tt.append(h('div', 'rs-title' + (iWon ? ' me' : ''), r.tsumo ? 'Tsumo!' : 'Ron!'));
       sheet.append(tt);
-      sheet.append(h('div', 'rs-sub', `${NAMES[r.winner]} ${r.winner === 0 ? 'win' : 'wins'}${r.tsumo ? ' by self-draw' : ` off ${r.from === 0 ? 'your' : NAMES[r.from] + '\'s'} discard`}`));
+      sheet.append(h('div', 'rs-sub', `${this.names[r.winner]} ${r.winner === 0 ? 'win' : 'wins'}${r.tsumo ? ' by self-draw' : ` off ${r.from === 0 ? 'your' : this.names[r.from] + '\'s'} discard`}`));
       const handRow = h('div', 'rs-hand');
       r.handIds.forEach(id => handRow.append(tileEl(T(id), { red: isRed(id), size: 'rs' })));
       const w = tileEl(T(r.winId), { red: isRed(r.winId), size: 'rs', cls: 'win-tile' });
@@ -738,7 +750,7 @@ export class Game {
       const list = h('div', 'rs-yaku');
       for (let i = 0; i < 4; i++) {
         const ready = r.tenpai.includes(i);
-        list.append(h('div', 'yrow', `<span>${NAMES[i]}</span><b class="${ready ? 'good' : 'muted'}">${ready ? 'Ready' : 'Not ready'}</b>`));
+        list.append(h('div', 'yrow', `<span>${this.names[i]}</span><b class="${ready ? 'good' : 'muted'}">${ready ? 'Ready' : 'Not ready'}</b>`));
       }
       sheet.append(list);
       list.querySelectorAll('.yrow').forEach((el, k) => pop(el, k * 80));
@@ -754,7 +766,7 @@ export class Game {
     for (let i = 0; i < 4; i++) {
       const d = r.deltas[i];
       const row = h('div', 'srow' + (i === 0 ? ' me' : ''));
-      row.innerHTML = `<span class="nm">${WIND_CH[(i - this.dealer + 4) % 4]} ${NAMES[i]}</span><span class="pts">${r.before[i].toLocaleString()}</span><span class="dl ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d ? d.toLocaleString() : ''}</span>`;
+      row.innerHTML = `<span class="nm">${WIND_CH[(i - this.dealer + 4) % 4]} ${this.names[i]}</span><span class="pts">${r.before[i].toLocaleString()}</span><span class="dl ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d ? d.toLocaleString() : ''}</span>`;
       sc.append(row);
     }
     sheet.append(sc);
@@ -779,7 +791,7 @@ export class Game {
     ov.classList.remove('hidden');
     const sheet = h('div', 'result-sheet');
     ov.append(sheet);
-    const order = [0, 1, 2, 3].sort((a, b) => this.scores[b] - this.scores[a]);
+    const order = this.finalOrder = [0, 1, 2, 3].sort((a, b) => this.scores[b] - this.scores[a]);
     const place = order.indexOf(0) + 1;
     sheet.append(mascotEl(place === 1 ? 'cheer' : place <= 2 ? 'happy' : 'sad', 90));
     sheet.append(h('div', 'rs-title' + (place === 1 ? ' me' : ''), place === 1 ? '1st place!' : `${['', '1st', '2nd', '3rd', '4th'][place]} place`));
@@ -787,7 +799,7 @@ export class Game {
     if (place === 1) { sfx.win(); confetti(sheet, 50); } else sfx.done();
     const sc = h('div', 'rs-scores');
     order.forEach((i, k) => {
-      const row = h('div', 'srow' + (i === 0 ? ' me' : ''), `<span class="nm">${k + 1}. ${NAMES[i]}</span><span class="pts">${this.scores[i].toLocaleString()}</span>`);
+      const row = h('div', 'srow' + (i === 0 ? ' me' : ''), `<span class="nm">${k + 1}. ${this.names[i]}</span><span class="pts">${this.scores[i].toLocaleString()}</span>`);
       sc.append(row); pop(row, k * 90);
     });
     sheet.append(sc);

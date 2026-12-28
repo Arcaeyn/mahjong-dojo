@@ -561,10 +561,10 @@ button.lip-card:active { transform: translateY(3px); box-shadow: 0 0 0 var(--lin
 .mini-fan { width: 74px; flex: none; display: flex; justify-content: center; }
 .mini-fan .tile { --w: 30px; margin: 0 -5px; }
 .mini-fan .tile:nth-child(1) { transform: rotate(-10deg) translateY(2px); } .mini-fan .tile:nth-child(2) { transform: translateY(-4px); z-index: 1; } .mini-fan .tile:nth-child(3) { transform: rotate(10deg) translateY(2px); }
-.oc-txt b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 17px; font-weight: 900; }
+.oc-txt b { display: block; line-height: 1.25; font-size: 17px; font-weight: 900; }
 .oc-txt small { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); line-height: 1.35; }
 .sel .oc-txt b, .sel .or-txt b, .goal-row.sel b { color: var(--blue); }
-.rec { font-style: normal; font-size: 10px; font-weight: 900; letter-spacing: .6px; color: #fff; background: var(--jade); padding: 3px 7px; border-radius: 99px; }
+.rec { display: table; margin-bottom: 5px; font-style: normal; font-size: 10px; font-weight: 900; letter-spacing: .6px; color: #fff; background: var(--jade); padding: 3px 7px; border-radius: 99px; }
 .opt-row { display: flex !important; align-items: center; gap: 14px; padding: 11px 14px !important; }
 .or-ic { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; }
 .t-bg-jade { background: var(--jade); } .t-bg-blue { background: var(--blue); } .t-bg-purple { background: var(--purple); } .t-bg-red { background: var(--red); } .t-bg-gold { background: var(--gold); } .t-bg-flame { background: var(--flame); } .t-bg-muted { background: var(--muted); }
@@ -625,7 +625,7 @@ button.lip-card:active { transform: translateY(3px); box-shadow: 0 0 0 var(--lin
 .pj-label.last { fill: var(--jade); }
 .plan-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .plan-chip { display: flex; align-items: center; gap: 10px; padding: 10px; }
-.pc-ic { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.pc-ic { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; }
 .plan-chip small { display: block; font-size: 12px; font-weight: 800; color: var(--muted); }
 .plan-chip b { display: block; font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-chip > span:last-child { min-width: 0; }
@@ -711,7 +711,7 @@ button.lip-card:active { transform: translateY(3px); box-shadow: 0 0 0 var(--lin
 /* ---------- Riichi game ---------- */
 /* ---------- game ---------- */
 .game-screen { position: absolute; inset: 0; z-index: 30; }
-.game { position: absolute; inset: 0; display: flex; flex-direction: column; background: radial-gradient(ellipse at 50% 38%, #1d7a61 0%, #125643 60%, #0d4235 100%); color: #eaf6f1; overflow: hidden; }
+.game { position: absolute; inset: 0; display: flex; flex-direction: column; background: linear-gradient(rgba(0,0,0,.26), rgba(0,0,0,.26)), radial-gradient(ellipse at 50% 38%, var(--felt-t), var(--felt-b) 75%); color: #eaf6f1; overflow: hidden; }
 .g-top { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 2px; }
 .g-top .icon-btn { color: #bfe0d4; }
 .g-round { font-weight: 800; font-size: 15px; letter-spacing: .3px; }

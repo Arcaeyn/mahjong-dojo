@@ -182,6 +182,10 @@ export function speechBubble(text, { typewriter = true, tail = 'left' } = {}) {
 /** Pip beside a speech bubble (used at the top of onboarding pages). */
 export function mascotSays(text, mood = 'happy') {
   const row = h('div', 'mascot-says');
-  row.append(mascotEl(mood, 84), speechBubble(text));
+  let pip = mascotEl(mood, 84), timer = null;
+  row.append(pip, speechBubble(text));
+  const show = m => { const next = mascotEl(m, 84); pip.replaceWith(next); pip = next; };
+  /** Pip jots something down on the notepad (the player just picked an answer). */
+  row.jot = () => { if (!timer) show('write'); clearTimeout(timer); timer = setTimeout(() => { timer = null; show(mood); }, 1700); };
   return row;
 }

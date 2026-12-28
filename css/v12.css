@@ -64,14 +64,14 @@
 
 /* ---------- Practice ---------- */
 .practice { padding: 8px 16px 40px; display: flex; flex-direction: column; gap: 16px; }
-.mini-fan { position: relative; display: grid; place-items: center; }
-.mini-fan > .tile { grid-area: 1 / 1; --w: 36px; }
+.practice .mini-fan { position: relative; display: grid; place-items: center; }
+.practice .mini-fan > .tile { margin: 0; grid-area: 1 / 1; --w: 36px; }
 .daily-card { border-radius: 22px; overflow: hidden; }
 .dc-top { position: relative; height: 150px; padding: 16px; background: linear-gradient(135deg, #FFD45C, var(--gold)); color: #5A4A1A; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .dc-date { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.55); font-size: 11px; font-weight: 900; letter-spacing: .8px; }
 .dc-top > b { font-size: 26px; font-weight: 900; color: #3B300F; line-height: 1.2; }
 .dc-top p { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
-.dc-top .mini-fan { position: absolute; right: 22px; bottom: 28px; width: 130px; }
+.practice .dc-top .mini-fan { position: absolute; right: 22px; bottom: 28px; width: 130px; }
 .dc-top .mini-fan .mascot { position: absolute; right: -14px; bottom: -34px; }
 .dc-bot { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .dc-week { display: flex; }
@@ -95,7 +95,7 @@
 .drill-grid .drill { display: flex !important; flex-direction: column; padding: 0; overflow: hidden; justify-content: flex-start !important; gap: 0 !important; }
 .dr-art { position: relative; display: grid; place-items: center; height: 86px; width: 100%; overflow: hidden; }
 .dr-art::before { content: ''; position: absolute; width: 120px; height: 120px; right: -34px; top: -47px; border-radius: 50%; background: rgba(255,255,255,.14); }
-.dr-art .mini-fan > .tile { --w: 34px; }
+.practice .dr-art .mini-fan > .tile { --w: 34px; }
 .dr-txt { padding: 10px 12px; min-width: 0; } .dr-txt b { display: block; font-size: 16px; font-weight: 800; } .dr-txt small { display: block; font-size: 13px; color: var(--muted); }
 
 /* ---------- Parlors ---------- */
@@ -122,7 +122,8 @@
 .ac-top b { display: block; font-size: 27px; font-weight: 900; line-height: 1.2; } .ac-top p { margin: 2px 0 0; font-size: 14px; opacity: .85; line-height: 1.3; }
 .ac-row { display: flex; justify-content: space-between; align-items: center; } .ac-row small { font-size: 12px; font-weight: 900; letter-spacing: 1.3px; opacity: .75; }
 .ac-skill { display: flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: rgba(255,255,255,.8); } .ac-skill i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.28); } .ac-skill i:first-of-type { margin-left: 3px; } .ac-skill i.on { background: #fff; }
-.ac-mid { flex: 1; min-height: 0; margin: 0 -18px; container-type: size; overflow: hidden; }
+.ac-mid { flex: 1; min-height: 0; margin: 0 -18px; container-type: size; }
+.ac-top, .ac-bot { position: relative; z-index: 1; }
 .ac-art { position: relative; width: 100%; height: 100%; display: grid; place-items: center; --s: min(52cqw, 72cqh); }
 .ac-art > * { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .ac-art .burst { width: calc(var(--s) * 2.2); height: calc(var(--s) * 2.2); opacity: .08; animation: spin 60s linear infinite; }
@@ -204,3 +205,17 @@
 .tr-opts { display: flex; flex-direction: column; gap: 10px; } .tr-opt { display: flex !important; align-items: center; justify-content: space-between; height: 56px; padding: 0 16px; font-size: 24px; } .tr-opt.ok, .tr-opt.no { --m: var(--jade); color: var(--m); border-color: color-mix(in srgb, var(--m) 55%, transparent); background: color-mix(in srgb, var(--m) 12%, var(--card)); box-shadow: 0 3px 0 color-mix(in srgb, var(--m) 55%, transparent); } .tr-opt.no { --m: var(--red); }
 .tr-done { align-items: center; text-align: center; padding-top: 24px; } .tr-done h2 { margin: 0; font-size: 24px; font-weight: 900; } .tr-score { margin: 0; font-size: 20px; font-weight: 800; color: var(--jade-d); } .tr-learned { align-self: stretch; padding: 14px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--card); text-align: left; } .tr-learned .pbar { margin-bottom: 8px; } .tr-learned > small { font-size: 13px; color: var(--muted); } .tr-learned > small.up { color: var(--jade-d); font-weight: 800; } .tr-xp { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 800; color: var(--gold-d); }
 @media (prefers-reduced-motion: reduce) { .burst, .snow i, .gift-box, .ev-bubble, .tour-ring { animation: none !important; } }
+
+/* ---------- Riichi table: the parlor's felt in a wooden frame ---------- */
+.g-table { --tw: min(100vw, 480px, 58vh); --rt: calc((var(--tw) - 28px) / 19.15); --W: calc(var(--rt) * 6.05); --D: calc(var(--rt) * 5.75); --C: calc(var(--W) + var(--rt) * 1.6);
+  isolation: isolate; flex: none; width: calc(var(--tw) - 12px); aspect-ratio: 1; align-content: center; border-radius: 22px; border: 6px solid transparent; box-shadow: 0 6px 14px rgba(0,0,0,.25);
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 2px, transparent 2px 12px) padding-box,
+    repeating-linear-gradient(-45deg, rgba(255,255,255,.03) 0 2px, transparent 2px 12px) padding-box,
+    linear-gradient(var(--felt-t), var(--felt-b)) padding-box, linear-gradient(#9A6A3C, #5E3B1E) border-box; }
+.g-table::after { content: ''; position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.25); pointer-events: none; }
+
+/* room for Pip's hat above the first line of a page */
+.ob-body .mascot-says { padding-top: 24px; }
+/* tall sheets scroll as a whole; their parts never get squashed */
+.sheet > * { flex-shrink: 0; }

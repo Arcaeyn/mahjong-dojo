@@ -1,9 +1,10 @@
 // The long onboarding, ported from OnboardingView.swift + OnboardingPages.swift.
+// (The iOS notification page is left out: browsers can't deliver a reminder once the tab is closed.)
 // 0 splash, 1 intro, 2 style, 3 why, 4 level, 5 heard from, 6 goal, 7 time, 8 commit, 9 building, 10 plan
 import { h } from './dom.js';
 import { tileEl } from './tiles.js';
 import { sfx, haptic, pop, confetti } from './fx.js';
-import { icon } from './icons.js';
+import { icon, tilesIcon, flameIcon, levelIcon, alarmIcon, phoneTileIcon } from './icons.js';
 import { mascotEl, speechBubble, mascotSays } from './mascot.js';
 import { P, save, hourLabel } from './state.js';
 import { unitsFor } from './lessons.js';
@@ -58,6 +59,9 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     footBtn.className = 'chunky ' + (ok ? 'primary' : 'disabled');
     footBtn.textContent = st.page === 8 && !st.committed ? 'Hold the circle to commit' : 'Continue';
   };
+
+  // Pip writes your answer down on the notepad.
+  const jot = () => { const m = [...root.querySelectorAll('.mascot-says')].pop(); if (m && m.jot) m.jot(); };
 
   function render() {
     const old = root.firstElementChild;
@@ -177,8 +181,8 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
       const b = h('button', 'lip-card opt-card' + (st.variant === v ? ' sel' : ''));
       const fan = h('div', 'mini-fan');
       tiles.forEach(t => fan.append(tileEl(t, { noLabel: true })));
-      b.append(fan, h('div', 'oc-txt', `<b>${title}${rec ? '<i class="rec">RECOMMENDED</i>' : ''}</b><small>${sub}</small>`));
-      b.onclick = () => { sfx.select(); haptic.tap(); st.variant = v; list.querySelectorAll('.opt-card').forEach(x => x.classList.toggle('sel', x === b)); };
+      b.append(fan, h('div', 'oc-txt', `${rec ? '<i class="rec">RECOMMENDED</i>' : ''}<b>${title}</b><small>${sub}</small>`));
+      b.onclick = () => { sfx.select(); haptic.tap(); st.variant = v; jot(); list.querySelectorAll('.opt-card').forEach(x => x.classList.toggle('sel', x === b)); };
       return b;
     };
     list.append(opt('american', 'American Mah Jongg', 'Jokers, the Charleston and the yearly card. The most popular style in the US.', [35, 34, 31], true),
@@ -192,7 +196,7 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
   function optionRow(ic, tint, title, sub, selected, multi, onTap) {
     const b = h('button', 'lip-card opt-row' + (selected ? ' sel' : ''));
     b.innerHTML = `<span class="or-ic t-bg-${tint}">${icon(ic, 19)}</span><span class="or-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${multi ? `<span class="or-check">${icon('check', 16)}</span>` : ''}`;
-    b.onclick = () => { sfx.select(); haptic.tap(); onTap(b); refreshFoot(); };
+    b.onclick = () => { sfx.select(); haptic.tap(); onTap(b); jot(); refreshFoot(); };
     return b;
   }
 
@@ -227,7 +231,7 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     LEVELS.forEach(([title, sub, lvl], i) => {
       const b = h('button', 'lip-card opt-row' + (st.experience === i ? ' sel' : ''));
       b.innerHTML = `<span class="level-bars">${[1, 2, 3].map(k => `<i class="${k <= lvl ? 'on' : ''}" style="height:${8 + k * 7}px"></i>`).join('')}</span><span class="or-txt"><b>${title}</b><small>${sub}</small></span>`;
-      b.onclick = () => { sfx.select(); haptic.tap(); st.experience = i; list.querySelectorAll('.opt-row').forEach(x => x.classList.toggle('sel', x === b)); refreshFoot(); };
+      b.onclick = () => { sfx.select(); haptic.tap(); st.experience = i; jot(); list.querySelectorAll('.opt-row').forEach(x => x.classList.toggle('sel', x === b)); refreshFoot(); };
       list.append(b); pop(b, 200 + i * 70);
     });
     c.append(list);
@@ -247,7 +251,7 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     const box = h('div', 'goal-list');
     GOALS.forEach(([name, g, sub]) => {
       const b = h('button', 'goal-row' + (st.goal === g ? ' sel' : ''), `<b>${name}</b><span>${sub}</span>`);
-      b.onclick = () => { sfx.select(); haptic.tap(); st.goal = g; box.querySelectorAll('.goal-row').forEach(x => x.classList.toggle('sel', x === b)); refreshFoot(); };
+      b.onclick = () => { sfx.select(); haptic.tap(); st.goal = g; jot(); box.querySelectorAll('.goal-row').forEach(x => x.classList.toggle('sel', x === b)); refreshFoot(); };
       box.append(b);
     });
     pop(box, 200);
@@ -316,7 +320,8 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     ring.innerHTML = `<svg viewBox="0 0 200 200"><defs><linearGradient id="bg-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--jade)"/><stop offset=".5" stop-color="#7CC6A8"/><stop offset="1" stop-color="var(--jade)"/></linearGradient></defs><circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="16"/><circle class="br-fill" cx="100" cy="100" r="${R}" fill="none" stroke="url(#bg-g)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 100 100)"/></svg>`;
     const mid = h('div', 'br-mid');
     const pctEl = h('b', '', '0%');
-    mid.append(pctEl, mascotEl('think', 54));
+    let pip = mascotEl('write', 54);
+    mid.append(pctEl, pip);
     ring.append(mid);
     const list = h('div', 'build-steps');
     const rows = STEPS.map(s => { const r = h('div', 'bs-row', `<span class="bs-ic"><i class="circle"></i></span><span>${s}</span>`); list.append(r); return r; });
@@ -325,6 +330,7 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     let pct = 0, asking = false, alive = true;
     const update = () => {
       pctEl.textContent = pct + '%';
+      if (pct === 50) { const m = mascotEl('think', 54); pip.replaceWith(m); pip = m; }
       fill.setAttribute('stroke-dashoffset', C * (1 - pct / 100));
       rows.forEach((r, i) => {
         const done = pct >= Math.floor((i + 1) * 100 / STEPS.length), active = !done && pct >= Math.floor(i * 100 / STEPS.length);
@@ -352,14 +358,14 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     (async () => {
       const sleep = ms => new Promise(r => setTimeout(r, ms));
       while (pct < 100) {
-        await sleep([23, 47, 78, 91].includes(pct) ? 520 : 28 + Math.random() * 42);
+        await sleep([23, 47, 78, 91].includes(pct) ? 380 : 20 + Math.random() * 28);
         if (!c.isConnected && pct > 0) { alive = false; return; }
         pct++; update();
         if (pct % 17 === 0) sfx.tick();
         if (pct === 62 && st.hasSet == null) await ask();
       }
       sfx.done(); haptic.success();
-      await sleep(700);
+      await sleep(550);
       if (alive && c.isConnected) go(10);
     })();
     return c;
@@ -373,11 +379,11 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
     const proj = h('div', 'lip-card proj', `<small>You'll play your first full game by</small><b>${date}</b>`);
     proj.append(projectionChart());
     const chips = h('div', 'plan-chips');
-    const chip = (ic, tint, label, value) => h('div', 'lip-card plan-chip', `<span class="pc-ic t-bg-${tint}">${icon(ic, 15)}</span><span><small>${label}</small><b>${value}</b></span>`);
-    chips.append(chip('grid', 'blue', 'Style', st.variant === 'american' ? 'American' : 'Riichi'), chip('chart', 'purple', 'Level', LEVEL_NAMES[Math.min(st.experience ?? 0, 2)]),
-      chip('bolt', 'flame', 'Daily goal', `${minutes(st.goal)} min a day`), chip('bell', 'gold', 'Practice time', timeName(st.hour)));
+    const chip = (ic, tint, label, value) => h('div', 'lip-card plan-chip', `<span class="pc-ic" style="background:color-mix(in srgb, var(--${tint}) 14%, transparent)">${ic}</span><span><small>${label}</small><b>${value}</b></span>`);
+    chips.append(chip(tilesIcon(true, 26), 'jade', 'Style', st.variant === 'american' ? 'American' : 'Riichi'), chip(levelIcon(24), 'purple', 'Level', LEVEL_NAMES[Math.min(st.experience ?? 0, 2)]),
+      chip(flameIcon(true, 22), 'flame', 'Daily goal', `${minutes(st.goal)} min a day`), chip(alarmIcon(25), 'red', 'Practice time', timeName(st.hour)));
     c.append(proj, chips);
-    if (st.hasSet === false) c.append(h('div', 'lip-card plan-note', `<span class="t-jade">${icon('phone', 22)}</span><span>No set needed. You'll play every game right here against friendly bots.</span>`));
+    if (st.hasSet === false) c.append(h('div', 'lip-card plan-note', `<span>${phoneTileIcon(30)}</span><span>No set needed. You'll play every game right here against friendly bots.</span>`));
     c.append(h('h2', 'sec-h', 'Your path'));
     const path = h('div', 'plan-path');
     unitsFor(st.variant).forEach((u, i) => {
@@ -386,7 +392,7 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
       path.append(r); pop(r, 450 + i * 60);
     });
     c.append(path);
-    const rem = h('div', 'lip-card plan-rem', `<span class="t-gold">${icon('bell', 22)}</span><span><b>Daily reminder</b><small>A nudge every ${timeName(st.hour).toLowerCase()} at ${hourLabel(st.hour)}</small></span>`);
+    const rem = h('div', 'lip-card plan-rem', `<span class="t-gold">${icon('bell', 22)}</span><span><b>Daily reminder</b><small>At ${hourLabel(st.hour)}, while Mahjong Dojo is open in a tab</small></span>`);
     const sw = h('span', 'switch' + (P.remindersOn ? ' on' : ''), '<i></i>');
     sw.setAttribute('role', 'switch');
     sw.onclick = async () => {
@@ -397,7 +403,7 @@ export function runOnboarding(root, { onFinish, enableReminders }) {
       sw.classList.toggle('on', P.remindersOn);
     };
     rem.append(sw);
-    c.append(rem);
+    if ('Notification' in window) c.append(rem);
     [proj, chips].forEach((x, i) => pop(x, 150 + i * 150));
     return c;
   }

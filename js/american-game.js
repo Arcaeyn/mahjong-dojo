@@ -5,14 +5,16 @@ import { confirmSheet } from './ui.js';
 import { tileEl, americanName } from './tiles.js';
 import { sfx, haptic as realHaptic, sleep, confetti, countUp, pop } from './fx.js';
 import { icon } from './icons.js';
-import { PRACTICE_CARD, cardLineEl, hasSingles } from './card.js';
+import { PRACTICE_CARD, CARD_FAMILIES, CARD_TITLE, CARD_SUIT_COLORS, cardLineEl, hasSingles } from './card.js';
 import { mascotEl } from './mascot.js';
+import { sheet, sheetHead } from './ui.js';
+import { VENUES, seededRandom } from './venues.js';
+import { avatarHTML, BLOSSOM_BG } from './venueart.js';
 import * as AE from './american-engine.js';
 
 const { JOKER, FLOWER } = AE;
-const NAMES = ['You', 'Rin', 'Kai', 'Mei'];
-const SEAT_COLORS = ['var(--jade, #14A37F)', 'var(--red, #E5484D)', 'var(--blue, #2F7BE0)', 'var(--purple, #8C5CF6)'];
-const SUIT_DARK = ['#7BE3A6', '#FF8A80', '#8FB8FF'];
+const SUITS = ['Crak', 'Dot', 'Bam'];
+const SECOND = 'Second Charleston';
 const CALL_NAMES = ['', '', '', 'Pung', 'Kong', 'Quint'];
 const ABORT = Symbol('abort');
 const DIRS = {
@@ -37,10 +39,20 @@ const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const anim = (el, kf, opts) => { if (!reduced() && el.animate) el.animate(kf, opts); };
 
-function shuffle(a) {
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+function shuffle(a, rnd) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+
+const pref = (key, fallback) => { const v = localStorage.getItem(key); return v == null ? fallback : v === '1'; };
+const setPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) { /* storage blocked */ } };
+
+/** "Dot + Crak": the real suits a concrete hand uses, in card-letter order. */
+function suitLabel(c) {
+  const letters = [...new Set(c.hand.groups.filter(g => g.suit != null && /[0-9D]/.test(g.text)).map(g => g.suit))].sort();
+  return letters.length ? letters.map(x => SUITS[c.suits[Math.min(2, x)]]).join(' + ') : null;
+}
+const suitOptions = hand => AE.concretes.filter(c => c.hand === hand);
 
 function mini(t, w, cls) {
   const el = tileEl(t, { cls, noLabel: w < 20 });
@@ -49,10 +61,18 @@ function mini(t, w, cls) {
 }
 
 export class AmericanGame {
-  constructor(root, { hands = 1, coach = true } = {}) {
+  constructor(root, { hands = 1, coach = true, venue = VENUES[0], seed = null } = {}) {
     this.root = root;
     this.hands = hands === 4 ? 4 : 1;
     this.coachOn = coach;
+    this.venue = venue;
+    this.names = venue.seatNames;
+    this.rnd = seed == null ? Math.random : seededRandom(seed);   // daily deals are seeded: everyone gets the same tiles
+    this.pinned = null;           // the card line you're aiming for; null follows the closest hand
+    this.finalOrder = null;
+    this.passNo = 0;              // 1...3 within the current Charleston
+    this.sortByHand = false;
+    this.panelOpen = pref('mj.cardPanel', true);
     this.scores = [0, 0, 0, 0];
     this.dealer = 0;
     this.handNo = 1;
@@ -93,7 +113,7 @@ export class AmericanGame {
             this.dealer = (this.dealer + 1) % 4;
           }
           if (this.hands > 1) await this.showFinal();
-          this.finish({ msg: this.summary(last) });
+          this.finish({ msg: this.summary(last), ...this.rated(last) });
         } catch (e) {
           if (e !== ABORT) { console.error(e); this.finish(null); }
         }
@@ -121,35 +141,44 @@ export class AmericanGame {
     if (this.cardOv) { this.cardOv.remove(); this.cardOv = null; }
   }
 
+  /** What this game means for the parlor points. */
+  rated(r) {
+    if (this.hands > 1 && this.finalOrder) return { won: this.finalOrder[0] === 0, wallGame: false };
+    return { won: !!r && r.type === 'win' && r.winner === 0, wallGame: !!r && r.type === 'wall' };
+  }
+
   summary(r) {
     if (!r) return 'Game over.';
     if (r.type === 'win') {
       if (r.winner === 0) return `You won ${r.deltas[0]} points with Mah Jongg!`;
-      if (r.from === 0) return `Your discard gave ${NAMES[r.winner]} Mah Jongg. Watch the exposures next time.`;
-      return `${NAMES[r.winner]} called Mah Jongg. Next time!`;
+      if (r.from === 0) return `Your discard gave ${this.names[r.winner]} Mah Jongg. Watch the exposures next time.`;
+      return `${this.names[r.winner]} called Mah Jongg. Next time!`;
     }
     return 'Wall game: nobody won that one.';
   }
 
-  get roundLabel() {
-    return this.hands === 1 ? `American · East: ${NAMES[this.dealer]}` : `Hand ${this.handNo} of ${this.hands} · East: ${NAMES[this.dealer]}`;
-  }
+  get roundLabel() { return this.hands === 1 ? this.venue.name : `Hand ${this.handNo} of ${this.hands}`; }
+  /** Bots at easier tables sometimes play loose. */
+  botSlips() { return this.venue.mistakeRate > 0 && Math.random() < this.venue.mistakeRate; }
 
   log(s) { if (AUTOPLAY) console.log('[AM] ' + s); }
 
   // ---------- UI scaffolding ----------
   build() {
-    const r = this.root;
+    const r = this.root, v = this.venue;
     r.innerHTML = '';
     const g = this.el = h('div', 'am-game');
+    for (const [k, x] of Object.entries({ '--pc': v.color, '--felt-t': v.feltTop, '--felt-b': v.feltBottom, '--rim-l': v.rimLight, '--rim-d': v.rimDark, '--blossoms': BLOSSOM_BG })) g.style.setProperty(k, x);
     r.append(g);
 
     const top = h('header', 'am-top');
-    const exit = h('button', 'am-exit', icon('x', 18));
+    const exit = h('button', 'am-round', icon('x', 18));
     exit.setAttribute('aria-label', 'Leave game');
     this.titleEl = h('div', 'am-title');
-    this.coachBtn = h('button', 'am-coach-pill');
-    top.append(exit, this.titleEl, this.coachBtn);
+    const card = h('button', 'am-round', icon('cards', 19));
+    card.setAttribute('aria-label', 'The card');
+    this.coachBtn = h('button', 'am-round', icon('cap', 20));
+    top.append(exit, this.titleEl, card, this.coachBtn);
 
     this.oppsEl = h('div', 'am-opps');
     this.poolWrap = h('div', 'am-pool');
@@ -158,40 +187,46 @@ export class AmericanGame {
     this.poolScroll.append(this.poolTiles);
     this.poolEmpty = h('div', 'am-pool-empty', `${icon('stack', 26)}<span>Discards go here</span>`);
     this.poolLabel = h('div', 'am-pool-label');
-    this.poolWrap.append(this.poolEmpty, this.poolScroll, this.poolLabel);
+    this.trayEl = h('div', 'am-tray hidden');
+    this.poolWrap.append(this.poolEmpty, this.poolScroll, this.poolLabel, this.trayEl);
 
-    this.closestEl = h('button', 'am-closest');
     this.coachEl = h('div', 'am-coachline');
+    this.coachEl.setAttribute('role', 'status');
+    this.panelEl = h('div', 'am-panel');
+    this.meEl = h('div', 'am-me');           // the wooden rack
     this.barEl = h('div', 'am-bar');
-    this.meEl = h('div', 'am-me');
     this.myExpEl = h('div', 'am-myexp');
     this.handEl = h('div', 'am-hand');
-    this.meEl.append(this.myExpEl, this.handEl);
+    this.meEl.append(this.barEl, this.myExpEl, this.handEl);
     this.flashLayer = h('div', 'am-flashes');
     this.overlay = h('div', 'am-overlay hidden');
 
-    g.append(top, this.oppsEl, this.poolWrap, this.closestEl, this.coachEl, this.barEl, this.meEl, this.flashLayer, this.overlay);
+    g.append(top, this.oppsEl, this.poolWrap, this.coachEl, this.panelEl, this.meEl, this.flashLayer, this.overlay);
 
     exit.addEventListener('click', () => { sfx.select(); confirmSheet({ title: 'Leave this game?', text: 'This hand won\'t count.', ok: 'Leave', cancel: 'Keep playing' }).then(y => { if (y) this.abort(); }); });
+    card.addEventListener('click', () => { sfx.select(); this.openCard(); });
     this.coachBtn.addEventListener('click', () => this.toggleCoach());
-    this.closestEl.addEventListener('click', () => { if (!this.coachOn) return; sfx.select(); this.openCard(); });
 
+    // Five big tiles per row when there's room for them; short browser windows start smaller.
+    this.bigTiles = pref('mj.bigTiles', (g.clientHeight || 800) >= 700);
     if (typeof ResizeObserver !== 'undefined') {
-      let lastW = 0;
-      this.ro = new ResizeObserver(() => { const w = g.clientWidth; if (w && w !== lastW) { lastW = w; this.renderMe(); } });
+      let last = '';
+      this.ro = new ResizeObserver(() => { const k = g.clientWidth + 'x' + g.clientHeight; if (g.clientWidth && k !== last) { last = k; this.panelKey = ''; this.renderMe(); } });
       this.ro.observe(g);
     }
     this.renderAll();
   }
 
   renderAll() {
-    this.renderTop(); this.renderOpps(); this.renderPool(); this.renderClosest(); this.renderCoach(); this.renderBar(); this.renderMe();
+    this.renderTop(); this.renderOpps(); this.renderPool(); this.renderCoach(); this.renderBar(); this.renderMe();
   }
 
   renderTop() {
-    this.titleEl.innerHTML = `<b>${esc(this.roundLabel)}</b><span>${this.wall.length} tiles in the wall</span>`;
-    this.coachBtn.innerHTML = `${icon('cap', 14)}<span>${this.coachOn ? 'Coach' : 'Coach off'}</span>`;
+    const c = this.charleston;
+    this.titleEl.innerHTML = c ? `<b>Charleston</b><span class="tint">${esc(this.charlestonLabel)} · pass ${this.passNo} of 3</span>`
+      : `<b>${esc(this.roundLabel)}</b><span>East: ${esc(this.names[this.dealer])} · ${this.wall.length} in the wall</span>`;
     this.coachBtn.classList.toggle('on', this.coachOn);
+    this.coachBtn.setAttribute('aria-label', this.coachOn ? 'Coach on' : 'Coach off');
     this.coachBtn.setAttribute('aria-pressed', this.coachOn ? 'true' : 'false');
   }
 
@@ -203,32 +238,22 @@ export class AmericanGame {
       const turn = this.cur === seat && !this.outcome && !this.charleston;
       const panel = h('div', 'am-opp' + (turn ? ' turn' : ''));
       panel.dataset.seat = seat;
-      const head = h('div', 'am-opp-head');
-      const av = h('div', 'am-avatar', NAMES[seat][0]);
-      av.style.background = SEAT_COLORS[seat];
-      const nm = h('div', 'am-opp-name', `<b>${NAMES[seat]}${seat === this.dealer ? ' · E' : ''}</b><span>${this.scores[seat]}</span>`);
-      head.append(av, nm);
+      const head = h('div', 'am-opp-head', avatarHTML(this.venue.regulars[seat - 1], 30));
+      head.append(h('div', 'am-opp-name', `<b>${esc(this.names[seat])}${seat === this.dealer ? ' · E' : ''}</b><span>${this.scores[seat]} · ${p.hand.length}</span>`));
       if (p.dead) head.append(h('span', 'am-dead', 'DEAD'));
-      const backs = h('div', 'am-backs');
-      const stack = h('div', 'am-back-stack');
-      for (let k = 0; k < Math.min(p.hand.length, 7); k++) {
-        const b = tileEl(0, { back: true, cls: 'am-back' });
-        b.style.setProperty('--w', '12px');
-        stack.append(b);
-      }
-      backs.append(stack, h('span', 'am-count', String(p.hand.length)));
       const exps = h('div', 'am-opp-exps');
       for (const e of p.exposures) {
         const row = h('div', 'am-exp');
         e.tiles.forEach(x => row.append(mini(x.t, 14)));
         exps.append(row);
       }
-      panel.append(head, backs, exps);
+      panel.append(head, exps);
       el.append(panel);
     }
   }
 
   renderPool(animateLast = false) {
+    this.renderTray();
     const empty = this.pool.length === 0;
     this.poolEmpty.classList.toggle('hidden', !empty);
     this.poolScroll.classList.toggle('hidden', empty);
@@ -236,33 +261,152 @@ export class AmericanGame {
     let lastEl = null;
     for (const x of this.pool) {
       const last = this.lastDiscard && this.lastDiscard.tile.id === x.id;
-      const el = mini(x.t, last ? 30 : 22, last ? 'right' : '');
+      const el = mini(x.t, last ? 32 : 24, last ? 'right' : '');
       this.poolTiles.append(el);
       if (last) lastEl = el;
     }
     if (animateLast && lastEl) anim(lastEl, [{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,1.3,.4,1)' });
     this.poolScroll.scrollTop = this.poolScroll.scrollHeight;
     const ld = this.lastDiscard;
-    this.poolLabel.classList.toggle('hidden', !ld);
-    if (ld) this.poolLabel.textContent = `${NAMES[ld.by]} threw ${name(ld.tile.t)}`;
+    this.poolLabel.classList.toggle('hidden', !ld || !!this.charleston);
+    if (ld) this.poolLabel.textContent = `${this.names[ld.by]} threw ${name(ld.tile.t)}`;
   }
 
-  renderClosest() {
-    const el = this.closestEl;
+  /** During the Charleston the table shows where the pass goes and three slots for the tiles. */
+  renderTray() {
+    const d = this.charleston, el = this.trayEl;
+    el.classList.toggle('hidden', !d);
+    this.poolWrap.classList.toggle('passing', !!d);
+    if (!d) return;
     el.innerHTML = '';
-    el.classList.toggle('off', !this.coachOn);
-    el.disabled = !this.coachOn;
-    const e = this.closest[0];
-    if (!e) return;
-    const pill = h('span', 'am-away' + (e.away <= 1 ? ' near' : ''), e.away === 0 ? 'MAH JONGG' : `${e.away} AWAY`);
-    const gs = h('span', 'am-closest-groups');
-    for (const g of e.target.hand.groups) {
-      const s = h('span', '', esc(g.text));
-      s.style.color = g.suit != null && /[0-9D]/.test(g.text) ? SUIT_DARK[Math.min(2, g.suit)] : '#fff';
-      gs.append(s);
+    const order = this.charlestonLabel === SECOND ? ['left', 'across', 'right'] : ['right', 'across', 'left'];
+    const cap = x => x[0].toUpperCase() + x.slice(1);
+    el.append(h('div', 'am-dirs', order.map(o => `<span class="${o === d ? 'on' : ''}">${cap(o)}${o === d ? ' · ' + esc(this.names[DIRS[o].offset]) : ''}</span>`).join('')));
+    const row = h('div', 'am-slots3'), chosen = this.P[0].hand.filter(x => this.passSel.has(x.id));
+    for (let k = 0; k < 3; k++) {
+      const s = h('div', 'am-slot3');
+      if (chosen[k]) { const t = mini(chosen[k].t, 36); t.setAttribute('role', 'button'); t.setAttribute('aria-label', 'Take back ' + name(chosen[k].t)); t.addEventListener('click', () => this.togglePass(chosen[k].id)); s.append(t); }
+      else s.innerHTML = icon('plus', 16);
+      row.append(s);
     }
-    el.append(pill, gs, h('span', 'am-closest-card', `${icon('cards', 14)}<span>Card</span>`));
-    el.setAttribute('aria-label', `Closest hand ${e.target.hand.groups.map(g => g.text).join(' ')}, ${e.away} away. Open the card.`);
+    el.append(row);
+  }
+
+  // ---------- the card line you're going for ----------
+  /** The pinned hand, or else the closest: { target, away }. */
+  get target() {
+    const me = this.P[0];
+    if (this.pinned) { const d = AE.distance(types(me), engExp(me), this.pinned); if (d != null) return { target: this.pinned, away: d }; }
+    return this.closest[0] || null;
+  }
+
+  pin(c) {
+    this.pinned = c;
+    sfx.select(); haptic.tap();
+    this.refreshHint(); this.renderMe();
+  }
+
+  /** Pins a card line with whichever suits fit your tiles best. */
+  pinLine(hand) {
+    const me = this.P[0], opts = suitOptions(hand);
+    let best = null;
+    for (const c of opts) { const d = AE.distance(types(me), engExp(me), c); if (d != null && (!best || d < best[1])) best = [c, d]; }
+    this.pin(best ? best[0] : opts[0]);
+  }
+
+  /** Steps through the next few closest hands. */
+  pinNext() {
+    const me = this.P[0], list = AE.best(types(me), engExp(me), 6), cur = this.target;
+    if (!list.length) return;
+    const k = list.findIndex(e => cur && e.target.hand === cur.target.hand);
+    this.pin(list[(k + 1) % list.length].target);
+  }
+
+  away(hand) {
+    const me = this.P[0], ds = suitOptions(hand).map(c => AE.distance(types(me), engExp(me), c)).filter(d => d != null);
+    return ds.length ? Math.min(...ds) : null;
+  }
+
+  /** Tile ids in your hand that count toward the target hand (Jokers only where a group of 3+ has room). */
+  fitIDs() {
+    const e = this.target, out = new Set();
+    if (!e) return out;
+    const tg = e.target, me = this.P[0], need = {}, exp = {}, have = {};
+    for (const g of tg.groups) for (const x of g.tiles) need[x] = (need[x] || 0) + 1;
+    for (const x of me.exposures) { exp[x.type] = (exp[x.type] || 0) + x.tiles.length; need[x.type] = (need[x.type] || 0) - x.tiles.length; }
+    for (const x of me.hand) if (x.t !== JOKER) { have[x.t] = (have[x.t] || 0) + 1; if (need[x.t] > 0) { need[x.t]--; out.add(x.id); } }
+    let room = 0;
+    for (const [t, n] of Object.entries(tg.jokerable)) room += Math.max(0, n - (exp[t] || 0) - Math.max(0, (have[t] || 0) - (tg.naturalOnly[t] || 0)));
+    for (const x of me.hand) if (x.t === JOKER && room > 0) { out.add(x.id); room--; }
+    return out;
+  }
+
+  /** The target hand group by group, marking which tiles you hold (or cover with a Joker). */
+  targetSlots() {
+    const tg = this.target.target, me = this.P[0], pool = {};
+    let jokers = 0;
+    for (const x of me.hand) if (x.t === JOKER) jokers++; else pool[x.t] = (pool[x.t] || 0) + 1;
+    for (const e of me.exposures) pool[e.type] = (pool[e.type] || 0) + e.tiles.length;
+    const slots = tg.groups.map(g => g.tiles.map(t => ({ t, have: false, joker: false })));
+    for (const pass of [false, true]) tg.groups.forEach((g, gi) => { if (g.jokerable === pass) slots[gi].forEach(s => { if (pool[s.t] > 0) { pool[s.t]--; s.have = true; } }); });
+    tg.groups.forEach((g, gi) => { if (g.jokerable) slots[gi].forEach(s => { if (!s.have && jokers > 0) { jokers--; s.have = s.joker = true; } }); });
+    return slots;
+  }
+
+  renderPanel() {
+    const el = this.panelEl, W = this.el.clientWidth || 390;
+    const e = this.coachOn || this.pinned ? this.target : null;
+    const slots = e ? this.targetSlots() : null;
+    const key = JSON.stringify([W, this.coachOn, !!this.pinned, this.panelOpen, e && [e.target.hand.id, e.target.suits, e.away], slots]);
+    if (key === this.panelKey) return;
+    this.panelKey = key;
+    el.innerHTML = '';
+    el.className = 'am-panel' + (this.pinned ? ' pinned' : '');
+    if (!e && this.coachOn) { el.classList.add('hidden'); return; }   // a dead hand has no line to go for
+    if (!e) {
+      // Coach off: no suggested hand. Offer the card so you can pin one yourself.
+      const b = h('button', 'am-panel-row', `<span class="am-pbtn">${icon('pin', 16)}</span><b class="grow">Coach is off. Open the card to pin a hand.</b>${icon('chevron-right', 16)}`);
+      b.addEventListener('click', () => { sfx.select(); this.openCard(); });
+      el.append(b);
+      return;
+    }
+    const hand = e.target.hand, top = h('div', 'am-panel-row');
+    const chars = hand.groups.reduce((a, g) => a + g.text.length, 0) + (hand.groups.length - 1) * .45;
+    const line = h('div', 'am-line', hand.groups.map(g => `<span style="color:${g.suit != null && /[0-9D]/.test(g.text) ? CARD_SUIT_COLORS[Math.min(2, g.suit)] : 'var(--ink)'}">${esc(g.text)}</span>`).join(''));
+    line.style.fontSize = Math.max(11, Math.min(this.panelOpen ? 22 : 18, (W - 176) / (chars * .7))) + 'px';
+    line.setAttribute('aria-label', hand.groups.map(g => g.text).join(' '));
+    const btn = (cls, ic, label, fn) => { const b = h('button', cls, ic); b.setAttribute('aria-label', label); b.addEventListener('click', fn); top.append(b); return b; };
+    top.append(line);
+    btn('am-pbtn' + (this.pinned ? ' on' : ''), icon('pin', 16), this.pinned ? 'Unpin hand' : 'Pin this hand', () => this.pin(this.pinned ? null : e.target));
+    btn('am-pbtn', icon('swap', 16), 'Next closest hand', () => this.pinNext());
+    btn('am-pchev' + (this.panelOpen ? '' : ' up'), icon('chevron-down', 16), this.panelOpen ? 'Shrink card panel' : 'Expand card panel', () => {
+      this.panelOpen = !this.panelOpen; setPref('mj.cardPanel', this.panelOpen); sfx.select(); this.renderMe();
+    });
+    el.append(top);
+    if (!this.panelOpen) return;
+
+    const info = h('div', 'am-panel-row info', e.away === 0 ? '<b class="mj">Mah Jongg!</b>' : `<b><em>${e.away}</em> ${e.away === 1 ? 'tile' : 'tiles'} to go</b>`);
+    const label = suitLabel(e.target), opts = suitOptions(hand);
+    if (label && opts.length > 1) {
+      const wrap = h('label', 'am-suits', `<span>${label}</span>${icon('chevron-down', 12)}`), sel = h('select');
+      sel.setAttribute('aria-label', 'Suits');
+      opts.forEach((o, k) => { const op = h('option', '', suitLabel(o)); op.value = k; op.selected = o === e.target; sel.append(op); });
+      sel.addEventListener('change', () => this.pin(opts[+sel.value]));
+      wrap.append(sel); info.append(wrap);
+    }
+    info.append(h('span', 'am-val' + (hand.concealed ? ' c' : ''), `${hand.concealed ? 'C' : 'X'}${hand.value}`));
+    el.append(info);
+
+    const n = slots.reduce((a, g) => a + g.length, 0), w = fitted(24, n, (slots.length - 1) * 6 + n, W - 56);
+    const row = h('div', 'am-target');
+    row.setAttribute('role', 'img');
+    row.setAttribute('aria-label', `Target tiles: ${slots.flat().filter(s => s.have).length} of ${n} in hand`);
+    for (const g of slots) {
+      const gr = h('span', 'am-tg');
+      for (const s of g) { const c = h('span', 'am-ts' + (s.have ? '' : ' need')); c.append(mini(s.joker ? JOKER : s.t, w)); gr.append(c); }
+      row.append(gr);
+    }
+    el.append(row, h('small', 'am-cardname', CARD_TITLE));
   }
 
   setCoach(text, kind = '') { this.coach = { text, kind }; this.renderCoach(); }
@@ -276,39 +420,50 @@ export class AmericanGame {
   renderBar() {
     const bar = this.barEl;
     bar.innerHTML = '';
-    if (this.charleston) {
-      bar.className = 'am-bar pass';
-      const d = DIRS[this.charleston];
-      const left = h('div', 'am-pass-info', `<small>${esc(this.charlestonLabel.toUpperCase())}</small><b>${icon(d.icon, 16)}<span>Pass 3 ${this.charleston}</span></b>`);
-      const n = this.passSel.size;
-      const btn = h('button', 'chunky small ' + (n === 3 ? 'gold' : 'felt'), `Pass ${n}/3`);
-      btn.disabled = n !== 3;
-      btn.dataset.id = 'pass-button';
-      btn.addEventListener('click', () => this.confirmPass());
-      bar.append(left, btn);
+    bar.className = 'am-bar' + (this.actions.length ? ' acts' : '') + (this.actions.length > 3 ? ' many' : '');
+    if (this.actions.length) {
+      for (const a of this.actions) {
+        const cls = a.style === 'win' ? 'danger am-win' : a.style === 'call' ? 'blue' : 'felt';
+        const b = h('button', 'chunky small ' + cls);
+        b.dataset.id = a.id;
+        if (a.tiles && a.tiles.length) {
+          const row = h('span', 'am-act-tiles');
+          a.tiles.slice(0, 3).forEach(t => row.append(mini(t, 17)));
+          b.append(row);
+        }
+        b.append(h('span', '', esc(a.label)));
+        b.addEventListener('click', () => this.tapAction(a.id));
+        bar.append(b);
+        anim(b, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      }
       return;
     }
-    bar.className = 'am-bar';
-    for (const a of this.actions) {
-      const cls = a.style === 'win' ? 'danger am-win' : a.style === 'call' ? 'blue' : 'felt';
-      const b = h('button', 'chunky small ' + cls);
-      b.dataset.id = a.id;
-      if (a.tiles && a.tiles.length) {
-        const row = h('span', 'am-act-tiles');
-        a.tiles.slice(0, 3).forEach(t => row.append(mini(t, 17)));
-        b.append(row);
-      }
-      b.append(h('span', '', esc(a.label)));
-      b.addEventListener('click', () => this.tapAction(a.id));
-      bar.append(b);
-      anim(b, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+    const pill = (ic, label, fn) => { const b = h('button', 'am-pill', icon(ic, 15) + `<span>${label}</span>`); b.addEventListener('click', () => { sfx.select(); haptic.tap(); fn(); this.renderBar(); this.renderMe(); }); bar.append(b); };
+    pill('swap', this.sortByHand ? 'By hand' : 'By suit', () => { this.sortByHand = !this.sortByHand; });
+    pill(this.bigTiles ? 'minus' : 'plus', this.bigTiles ? 'Smaller' : 'Bigger', () => { this.bigTiles = !this.bigTiles; setPref('mj.bigTiles', this.bigTiles); });
+    if (this.charleston) {
+      const d = this.charleston, n = this.passSel.size;
+      const btn = h('button', 'chunky small am-pass ' + (n === 3 ? 'gold' : 'felt'), icon(DIRS[d].icon, 16) + `<span>${n === 3 ? 'Pass ' + d : n + '/3'}</span>`);
+      btn.disabled = n !== 3;
+      btn.dataset.id = 'pass-button';
+      btn.setAttribute('aria-label', `Pass ${d} ${n}/3`);
+      btn.addEventListener('click', () => this.confirmPass());
+      bar.append(btn);
     }
   }
   setActions(btns) { this.actions = btns; this.renderBar(); }
 
+  /** By suit (Jokers last), or the tiles that fit the target hand first, in card order. */
+  orderedHand(fit) {
+    const hand = this.P[0].hand, bySuit = [...hand.filter(x => x.t !== JOKER), ...hand.filter(x => x.t === JOKER)], e = this.target;
+    if (!this.sortByHand || !e) return bySuit;
+    const flat = e.target.groups.flatMap(g => g.tiles), rank = x => { const k = flat.indexOf(x.t); return x.t === JOKER ? flat.length : k < 0 ? flat.length + 1 : k; };
+    return [...bySuit.filter(x => fit.has(x.id)).sort((a, b) => rank(a) - rank(b) || a.id - b.id), ...bySuit.filter(x => !fit.has(x.id))];
+  }
+
   renderMe() {
     const me = this.P[0];
-    const W = this.el.clientWidth || 390;
+    const W = this.el.clientWidth || 390, H = this.el.clientHeight || 800;
     // exposures
     this.myExpEl.innerHTML = '';
     this.myExpEl.classList.toggle('hidden', !me.exposures.length);
@@ -318,29 +473,26 @@ export class AmericanGame {
       this.myExpEl.append(row);
     }
     if (me.dead) this.myExpEl.append(h('span', 'am-dead', 'DEAD'));
-    // hand: Jokers last
-    const ids = [...me.hand.filter(x => x.t !== JOKER), ...me.hand.filter(x => x.t === JOKER)];
-    const avail = W - 16;
-    const pref = (this.el.clientHeight || 800) < 700 ? 40 : 46;   // short phones: leave room for the pool
-    const single = fitted(pref, ids.length, ids.length + 10, avail);
-    const twoRows = single < 31;
-    const per = twoRows ? Math.ceil(ids.length / 2) : ids.length;
-    const w = twoRows ? fitted(pref, per, per, avail) : single;
+    // hand
+    const fit = this.fitIDs(), showFit = this.coachOn || this.pinned;
+    const ids = this.orderedHand(fit);
+    const cols = this.bigTiles ? 5 : 7, gap = this.bigTiles ? 8 : 4;
+    const cap = this.bigTiles ? (H >= 820 ? 62 : H >= 730 ? 56 : 50) : 46;
+    const w = Math.floor(Math.min(cap, (W - 24 - (cols - 1) * gap) / cols));
     this.handEl.innerHTML = '';
-    this.handEl.classList.toggle('two', twoRows);
-    this.handEl.style.setProperty('--hw', w + 'px');
+    this.handEl.style.setProperty('--gap', gap + 'px');
     const fresh = [];
-    for (let r = 0; r < (twoRows ? 2 : 1); r++) {
+    for (let r = 0; r * cols < ids.length; r++) {
       const row = h('div', 'am-hand-row');
-      ids.slice(r * per, (r + 1) * per).forEach(x => {
+      ids.slice(r * cols, (r + 1) * cols).forEach(x => {
         const sel = (this.pending && this.pending.sel === x.id) || this.passSel.has(x.id);
         const hint = this.coachOn && this.pending && this.hintID === x.id;
-        const isNew = this.received.has(x.id);
+        const isNew = this.received.has(x.id), fits = showFit && fit.has(x.id);
         const cls = [sel ? 'sel' : '', hint ? 'hint' : isNew ? 'missed' : ''].filter(Boolean).join(' ');
         const el = tileEl(x.t, { cls });
-        el.style.setProperty('--w', w + 'px');
+        if (fits) el.append(h('i', 'am-fit'));
         el.setAttribute('role', 'button');
-        el.setAttribute('aria-label', name(x.t));
+        el.setAttribute('aria-label', name(x.t) + (fits ? ', fits your hand' : ''));
         el.tabIndex = 0;
         el.addEventListener('click', () => this.tapHand(x.id, el));
         el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.tapHand(x.id, el); } });
@@ -349,6 +501,12 @@ export class AmericanGame {
       });
       this.handEl.append(row);
     }
+    this.renderPanel();
+    // Never let the rack run off a short screen: shrink the tiles until everything fits.
+    let tw = w;
+    this.handEl.style.setProperty('--hw', tw + 'px');
+    const over = () => this.meEl.offsetTop + this.meEl.offsetHeight > this.el.clientHeight + 1;
+    while (tw > 28 && over()) { tw -= 2; this.handEl.style.setProperty('--hw', tw + 'px'); }
     fresh.forEach((el, k) => anim(el, [{ transform: 'translateY(-36px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
       { duration: 300, delay: fresh.length > 4 ? k * 22 : 0, easing: 'cubic-bezier(.2,1.2,.4,1)', fill: 'backwards' }));
     this.shown = new Set(ids.map(x => x.id));
@@ -369,39 +527,51 @@ export class AmericanGame {
     this.coachOn = !this.coachOn;
     localStorage.setItem("mj.coach", this.coachOn ? "1" : "0");
     sfx.select();
-    if (this.pending && !this.asking) this.turnCoach();
-    this.renderTop(); this.renderClosest(); this.renderMe();
+    // Update the advice right away, so turning the coach off really hides its tips.
+    if (!this.coachOn) this.hintID = null;
+    this.refreshHint();
+    this.renderTop(); this.renderMe();
   }
 
   updateClosest() {
     const me = this.P[0];
     this.closest = AE.best(types(me), engExp(me), 3);
-    this.renderClosest();
+    if (this.pinned && AE.distance(types(me), engExp(me), this.pinned) == null) {
+      this.pinned = null;
+      this.setCoach("Your exposures don't fit the pinned hand any more, so it's unpinned.", 'warn');
+    }
+    this.renderPanel();
   }
 
   // ---------- card sheet ----------
+  /** The whole card, with how close you are to each line. Tap a line to pin it. */
   openCard() {
     if (this.cardOv) return;
-    const ov = this.cardOv = h('div', 'am-cardsheet-ov');
-    const sheet = h('div', 'am-sheet am-cardsheet');
-    const close = () => { ov.remove(); this.cardOv = null; };
-    const x = h('button', 'am-sheet-x', icon('x', 16));
-    x.setAttribute('aria-label', 'Close card');
-    x.addEventListener('click', () => { sfx.select(); close(); });
-    ov.addEventListener('click', ev => { if (ev.target === ov) close(); });
-    sheet.append(h('div', 'am-grab'), x, h('h3', 'am-sheet-h', 'Your closest hands'));
-    for (const e of this.closest) {
-      const row = h('div', 'am-cs-row');
-      row.append(h('span', 'am-cs-away', e.away === 0 ? 'Done' : `${e.away} away`), cardLineEl(e.target.hand, { compact: true }));
-      sheet.append(row);
-    }
-    sheet.append(h('h3', 'am-sheet-h', 'Whole card'));
-    const list = h('div', 'am-cs-list');
-    PRACTICE_CARD.forEach(hd => list.append(cardLineEl(hd, { showFamily: true, compact: true })));
-    sheet.append(list);
-    ov.append(sheet);
-    this.el.append(ov);
-    anim(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    const s = sheet((sh, close) => {
+      const aways = new Map(PRACTICE_CARD.map(x => [x, this.away(x)])), chips = h('div', 'am-chips'), list = h('div', 'grouped');
+      let family = null;
+      const draw = () => {
+        chips.innerHTML = ''; list.innerHTML = '';
+        for (const f of [null, ...CARD_FAMILIES]) {
+          const c = h('button', 'am-chip' + (f === family ? ' on' : ''), f || 'Closest');
+          c.setAttribute('aria-pressed', f === family ? 'true' : 'false');
+          c.onclick = () => { sfx.select(); family = f; draw(); };
+          chips.append(c);
+        }
+        const val = x => aways.get(x) ?? 99;
+        const lines = family ? PRACTICE_CARD.filter(x => x.family === family) : [...PRACTICE_CARD].sort((a, b) => val(a) - val(b) || b.value - a.value).slice(0, 12);
+        for (const hd of lines) {
+          const a = aways.get(hd), on = this.pinned && this.pinned.hand === hd, b = h('button', 'am-cs-row' + (on ? ' on' : ''));
+          b.disabled = a == null;
+          b.append(h('span', 'am-cs-away' + (a != null && a <= 3 ? ' near' : ''), a == null ? '–' : a === 0 ? '✓' : String(a)), cardLineEl(hd, { showFamily: !family, compact: true, plain: true }), h('span', 'am-cs-pin', icon('pin', 16)));
+          b.onclick = () => { on ? this.pin(null) : this.pinLine(hd); close(); };
+          list.append(b);
+        }
+      };
+      draw();
+      sh.append(sheetHead('The card', 'Tap a hand to pin it. The number is how many tiles you still need.', close), chips, list, h('p', 'page-foot', CARD_TITLE));
+    }, { cls: 'tall am-card', onClose: () => { this.cardOv = null; } });
+    this.cardOv = s.el.parentNode;
   }
 
   // ---------- deal + Charleston ----------
@@ -410,7 +580,7 @@ export class AmericanGame {
     for (let t = 0; t < 34; t++) for (let k = 0; k < 4; k++) ts.push(t);
     for (let k = 0; k < 8; k++) ts.push(FLOWER);
     for (let k = 0; k < 8; k++) ts.push(JOKER);
-    return shuffle(ts.map((t, id) => ({ id, t })));
+    return shuffle(ts.map((t, id) => ({ id, t })), this.rnd);
   }
   sortHand(i) { this.P[i].hand.sort(byTile); }
 
@@ -421,6 +591,7 @@ export class AmericanGame {
     players[this.dealer].hand.push(this.wall.shift());
     this.pool = []; this.lastDiscard = null; this.outcome = null; this.actions = []; this.pending = null; this.asking = false;
     this.received = new Set(); this.passSel = new Set(); this.charleston = null; this.hintID = null;
+    this.charlestonLabel = ''; this.passNo = 0;
     this.P = players;
     for (let i = 0; i < 4; i++) this.sortHand(i);
     this.cur = this.dealer;
@@ -433,9 +604,9 @@ export class AmericanGame {
 
     for (const d of ['right', 'across', 'left']) await this.charlestonPass(d, 'First Charleston');
     this.charleston = null;
-    this.renderBar(); this.renderOpps();
+    this.renderTop(); this.renderBar(); this.renderPool(); this.renderOpps();
     const again = await this.ask([
-      { id: 'yes', label: 'Second Charleston', style: 'call' },
+      { id: 'yes', label: 'Pass again', style: 'call' },
       { id: 'no', label: 'Start playing', style: 'pass' },
     ], 'Do a second Charleston? It\'s optional: left, across, right.');
     if (again === 'yes') for (const d of ['left', 'across', 'right']) await this.charlestonPass(d, 'Second Charleston');
@@ -447,10 +618,11 @@ export class AmericanGame {
 
   async charlestonPass(d, label) {
     this.passSel = new Set();
+    this.passNo = this.charlestonLabel === label ? this.passNo + 1 : 1;
     this.charlestonLabel = label;
     this.charleston = d;
-    this.setCoach(this.coachOn ? this.passAdvice() : `Pick 3 tiles to pass ${d}. Jokers can't be passed.`, 'ask');
-    this.renderBar(); this.renderOpps(); this.renderMe();
+    this.refreshHint();
+    this.renderTop(); this.renderBar(); this.renderPool(); this.renderOpps(); this.renderMe();
     if (AUTOPLAY) {
       await this.wait(500);
       const pool = this.P[0].hand.slice();
@@ -458,7 +630,7 @@ export class AmericanGame {
         const k = pool.findIndex(x => x.t === t);
         if (k >= 0) this.passSel.add(pool.splice(k, 1)[0].id);
       }
-      this.renderBar(); this.renderMe();
+      this.renderTray(); this.renderBar(); this.renderMe();
       await this.wait(300);
     } else {
       await this.block();
@@ -485,16 +657,16 @@ export class AmericanGame {
     this.received = newReceived;
     sfx.whoosh(); haptic.tap();
     this.updateClosest();
-    this.renderBar(); this.renderMe(); this.renderOpps();
+    this.renderTray(); this.renderBar(); this.renderMe(); this.renderOpps();
     await this.wait(650);
   }
 
   passAdvice() {
-    const b = this.closest[0];
-    const need = AE.neededTypes(types(this.P[0]), [], 3);
+    const b = this.target;
+    const need = b ? new Set(b.target.groups.flatMap(g => g.tiles)) : AE.neededTypes(types(this.P[0]), [], 3);
     const spare = [...new Set(this.P[0].hand.filter(x => x.t !== JOKER && !need.has(x.t)).map(x => name(x.t)))];
     let s = `Pass 3 ${this.charleston || ''}.`;
-    if (b) s += ` You're closest to **${b.target.hand.groups.map(g => g.text).join(' ')}**.`;
+    if (b) s += this.pinned ? ` Pinned hand: ${b.away} away.` : ` You're closest to **${b.target.hand.groups.map(g => g.text).join(' ')}**.`;
     if (spare.length >= 3) s += ` Spare: ${spare.slice(0, 3).join(', ')}.`;
     return s;
   }
@@ -507,7 +679,7 @@ export class AmericanGame {
     else if (this.passSel.size < 3) this.passSel.add(id);
     else { sfx.bad(); return; }
     sfx.select(); haptic.tap();
-    this.renderBar(); this.renderMe();
+    this.renderTray(); this.renderBar(); this.renderMe();
   }
 
   confirmPass() {
@@ -554,21 +726,33 @@ export class AmericanGame {
     }
   }
 
-  turnCoach() {
+  pinnedDiscard() {
+    if (!this.pinned) return null;
+    const me = this.P[0], ts = types(me), ex = engExp(me);
+    let best = null;
+    for (const t of [...new Set(ts)].sort((a, b) => a - b)) {
+      if (t === JOKER) continue;
+      const rest = ts.slice(); rest.splice(rest.indexOf(t), 1);
+      const d = AE.distance(rest, ex, this.pinned);
+      if (d != null && (!best || d < best.away)) best = { tile: t, away: d };
+    }
+    return best;
+  }
+
+  /** Recomputes the discard hint and coach line (after a pin change or at the start of a turn). */
+  refreshHint() {
+    if (this.charleston) { this.setCoach(this.coachOn ? this.passAdvice() : `Pick 3 tiles to pass ${this.charleston}. Jokers can't be passed.`, 'ask'); return; }
+    if (!this.pending) return;
     const me = this.P[0];
-    const canWin = this.pending && this.pending.canWin;
-    const swaps = this.actions.some(a => a.id.startsWith('swap'));
     this.hintID = null;
-    if (this.coachOn) {
-      if (canWin) this.setCoach('You have Mah Jongg! Tap **Mah Jongg!**', 'good');
-      else if (me.dead) this.setCoach('Your hand is dead: your exposures fit no card line. Keep discarding safely.', 'warn');
-      else {
-        const bd = AE.bestDiscard(types(me), engExp(me));
-        const last = [...me.hand].reverse().find(x => x.t === bd.tile);
-        this.hintID = last ? last.id : null;
-        this.setCoach(`Discard **${name(bd.tile)}** → ${Math.max(0, bd.away)} away from your closest hand.` + (swaps ? ' You can also swap for a Joker.' : ''));
-      }
-    } else this.setCoach('Your turn: tap a tile, then tap again to discard.');
+    if (!this.coachOn) { this.setCoach('Your turn: tap a tile, then tap again to discard.'); return; }
+    if (this.pending.canWin) { this.setCoach('You have Mah Jongg! Tap **Mah Jongg!**', 'good'); return; }
+    if (me.dead) { this.setCoach('Your hand is dead: your exposures fit no card line. Keep discarding safely.', 'warn'); return; }
+    const bd = this.pinnedDiscard() || AE.bestDiscard(types(me), engExp(me));
+    const last = [...me.hand].reverse().find(x => x.t === bd.tile), away = Math.max(0, bd.away);
+    this.hintID = last ? last.id : null;
+    const tail = this.actions.some(a => a.id.startsWith('swap')) ? ' You can also swap for a Joker.' : '';
+    this.setCoach((this.pinned ? `Pinned hand: discard **${name(bd.tile)}** → ${away} away.` : `Discard **${name(bd.tile)}** → ${away} away from your closest hand.`) + tail);
   }
 
   async humanTurn() {
@@ -580,7 +764,7 @@ export class AmericanGame {
       for (const [owner, idx, t] of this.availableSwaps()) btns.push({ id: `swap-${owner}-${idx}`, label: 'Swap for Joker', tiles: [t], style: 'call' });
       this.pending = { sel: null, canWin };
       this.actions = btns;
-      this.turnCoach();
+      this.refreshHint();
       this.renderBar(); this.renderMe();
       if (AUTOPLAY) {
         this.log(`human turn canWin=${canWin} tiles=${me.hand.length}`);
@@ -674,6 +858,7 @@ export class AmericanGame {
   botChooseDiscard(i) {
     const p = this.P[i];
     if (p.dead) return p.hand.find(x => x.t !== JOKER) || p.hand[0];
+    if (i !== 0 && this.botSlips()) { const loose = p.hand.filter(x => x.t !== JOKER); if (loose.length) return loose[Math.floor(Math.random() * loose.length)]; }
     const bd = AE.bestDiscard(types(p), engExp(p));
     return [...p.hand].reverse().find(x => x.t === bd.tile) || p.hand[0];
   }
@@ -720,7 +905,7 @@ export class AmericanGame {
     }
     for (let k = 1; k < 4; k++) {
       const i = (from + k) % 4;
-      if (i === 0 || this.P[i].dead) continue;
+      if (i === 0 || this.P[i].dead || this.botSlips()) continue;
       const ex = engExp(this.P[i]);
       const current = AE.bestDistance(types(this.P[i]), ex);
       for (const size of this.exposureOptions(i, t).reverse()) {
@@ -855,7 +1040,7 @@ export class AmericanGame {
       if (me) head.append(mascotEl('cheer', 46));
       head.append(h('div', 'am-rs-title ' + (me ? 'me' : 'them'), 'Mah Jongg!'));
       sheet.append(head);
-      sheet.append(h('div', 'am-rs-sub', `${NAMES[r.winner]} ${me ? 'win' : 'wins'}` + (r.selfDrawn ? ' by self-draw' : ` on ${r.from === 0 ? 'your' : NAMES[r.from] + '\'s'} discard`)));
+      sheet.append(h('div', 'am-rs-sub', `${this.names[r.winner]} ${me ? 'win' : 'wins'}` + (r.selfDrawn ? ' by self-draw' : ` on ${r.from === 0 ? 'your' : this.names[r.from] + '\'s'} discard`)));
       const line = cardLineEl(r.line);
       line.classList.add('am-rs-line');
       sheet.append(line); pop(line, 100);
@@ -881,7 +1066,7 @@ export class AmericanGame {
       const d = r.deltas[i];
       const row = h('div', 'am-srow' + (i === 0 ? ' me' : ''));
       const val = h('span', 'am-sval', String(r.before[i]));
-      row.append(h('span', 'am-sname', NAMES[i] + (i === this.dealer ? ' · East' : '')), val,
+      row.append(h('span', 'am-sname', this.names[i] + (i === this.dealer ? ' · East' : '')), val,
         h('span', 'am-sdelta ' + (d > 0 ? 'up' : d < 0 ? 'down' : ''), d === 0 ? '' : (d > 0 ? '+' : '') + d));
       table.append(row);
       rows.push(val);
@@ -906,7 +1091,7 @@ export class AmericanGame {
   }
 
   async showFinal() {
-    const order = [0, 1, 2, 3].sort((a, b) => this.scores[b] - this.scores[a]);
+    const order = this.finalOrder = [0, 1, 2, 3].sort((a, b) => this.scores[b] - this.scores[a]);
     const place = order.indexOf(0) + 1;
     this.log(`FINAL scores ${this.scores}`);
     const ov = this.overlay;
@@ -919,7 +1104,7 @@ export class AmericanGame {
     card.append(h('div', 'am-final-title' + (place === 1 ? ' gold' : ''), place === 1 ? 'You won the game!' : `${['', '1st', '2nd', '3rd', '4th'][place]} place`));
     const list = h('div', 'am-final-list');
     order.forEach((i, k) => {
-      const row = h('div', 'am-frow' + (i === 0 ? ' me' : ''), `<span class="am-fplace${k === 0 ? ' first' : ''}">${k + 1}.</span><span class="am-fname">${NAMES[i]}</span><span class="am-fscore">${this.scores[i]}</span>`);
+      const row = h('div', 'am-frow' + (i === 0 ? ' me' : ''), `<span class="am-fplace${k === 0 ? ' first' : ''}">${k + 1}.</span><span class="am-fname">${this.names[i]}</span><span class="am-fscore">${this.scores[i]}</span>`);
       list.append(row); pop(row, 150 + k * 90);
     });
     card.append(list);
