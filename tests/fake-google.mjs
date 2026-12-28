@@ -98,7 +98,7 @@ export function revenueCat({ age = 12, now = Date.now() } = {}) {
     const chart = (measures, values) => ({ body: { measures: measures.map(display_name => ({ display_name })), values } });
     if (/actives_new/.test(url)) return chart(names, days.flatMap(i => names.map((_, measure) => ({ cohort: day(i), measure, value: paid.find(p => p[0] === i && p[1] === measure)?.[2] || 0 }))));
     if (/customers_new/.test(url)) return chart(['New Customers'], days.map(i => ({ cohort: day(i), measure: 0, value: 80 })));
-    if (/charts\/revenue/.test(url)) return chart(['Revenue', 'Transactions'], days.flatMap(i => [{ cohort: day(i), measure: 0, value: [1, 2, 4, 6, 9].includes(i) ? 24.7 : 0 }, { cohort: day(i), measure: 1, value: 1 }]));
+    if (/charts\/revenue/.test(url)) return chart(['Revenue', 'Transactions'], days.flatMap(i => [{ cohort: day(i), measure: 0, value: [1, 2, 4, 6, 9].includes(i) ? (/proceeds/.test(url) ? 24.7 : 30) : 0 }, { cohort: day(i), measure: 1, value: 1 }]));
     return { code: 401 };
   };
 }

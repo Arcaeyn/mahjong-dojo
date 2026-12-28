@@ -2,7 +2,7 @@
 // RevenueCat, all through waitlist/apps-script.gs. metrics.js does the math, viz.js and chart.js draw. Add ?demo for sample numbers.
 import { ENDPOINT } from '../waitlist/config.js';
 import { el, svg, fmt, hourName, midnight, dayColumns, chart } from './chart.js';
-import { pct, usd, flow, heatmap, spark, meter } from './viz.js';
+import { pct, usd, flow, moneyFlow, monthMap, heatmap, spark, meter } from './viz.js';
 import { badge } from './logos.js';
 import * as M from './metrics.js';
 
@@ -13,11 +13,11 @@ const APPLE_EVERY = 6 * M.HOUR; // ask for Apple's new reports when the last loo
 
 const ICONS = {
   link: 'M6.5 9.5l3-3M7 4.5l1.2-1.2a2.8 2.8 0 0 1 4 4L11 8.5M9 11.5l-1.2 1.2a2.8 2.8 0 0 1-4-4L5 7.5', page: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8.5h4M6 11h4',
-  done: 'M3.5 8.5l3 3 6-7', refresh: 'M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3',
+  done: 'M3.5 8.5l3 3 6-7', back: 'M10 3.5L5.5 8l4.500 4.500', next: 'M6 3.5L10.500 8 6 12.500', refresh: 'M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3',
 };
 const icon = name => svg('svg', { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] }));
 
-let view = { range: 0, page: '', flow: 'all', table: 'all', sort: 'usd' };
+let view = { range: 0, page: '', flow: 'all', table: 'all', sort: 'usd', traffic: 'visits' };
 try { view = { ...view, ...JSON.parse(localStorage.getItem(VIEW_KEY)) }; } catch { /* first visit */ }
 let m = null;
 /** Days on screen. 0 means since the start. */
@@ -94,15 +94,16 @@ function render() {
 
   const now = (view.page && list.find(p => p.page === view.page)) || M.stats(m, view.page, from, to), steps = M.steps(m, view.page, from, to);
   renderNote();
-  renderLead(now, list, from, to);
+  const cash = moneyParts(now, list, from, to);
+  renderMonth();
+  renderBubbles(now, from, to, cash);
   const ch = channels(), by = M.stepsBy(m, ch.of, from, to), shown = ch.creators ? ofCreators(steps, by) : steps;
+  details = k => k === 'money' ? cash.box() : { box: stepBox(shown, +k, ch, by) };
   renderFlow(now, list, shown, from, to);
-  renderSteps(shown, ch, by);
   renderPages(list, now);
-  renderMoney(from, to, now);
-  renderDays(from, to);
+  renderDays(to);
   renderHeat(from, to);
-  renderLive();
+  reopen();
 }
 
 function renderNote() {
@@ -114,14 +115,54 @@ function renderNote() {
   $('note').replaceChildren(el('span', {}, text), ...(m.ready ? [] : [sample]), ...(late && !old && !m.apple.error ? [] : [connectButton(old ? 'Update' : 'Connect')]));
 }
 
-/** The one big number and how it splits. */
-function renderLead(now, list, from, to) {
-  const page = view.page && now, money = isSoon(from, to) ? null : now.usd;
-  const s = page ? { cut: page.cut || 0, keep: page.keep || 0, guess: !M.isSure(page, 'usd') } : M.split(list, now.usd || 0);
-  const tilde = s.guess ? '~' : '';
-  $('total').replaceChildren(el('h2', {}, 'Revenue after Apple’s fee'), el('div', { class: 'huge' }, (page && !M.isSure(page, 'usd') ? '~' : '') + usd(money)));
-  if (money > 0) $('total').append(el('div', { class: 'keep' }, el('i', { style: `flex:${Math.max(0, s.keep)};background:var(--accent)` }), ...(s.cut > 0 ? [el('i', { style: `flex:${s.cut};background:var(--s4)` })] : [])));
-  if (money !== null) $('total').append(el('div', { class: 'keys' }, el('span', {}, el('i', { style: 'background:var(--accent)' }), 'You keep ', el('b', {}, tilde + usd(s.keep))), ...(s.cut > 0 ? [el('span', {}, el('i', { style: 'background:var(--s4)' }), `Creators ${M.CREATOR_CUT * 100}% `, el('b', {}, tilde + usd(s.cut)))] : [])));
+/** Revenue before and after Apple's fee as text, and what draws where it goes (nothing when there's no revenue). */
+function moneyParts(now, list, from, to) {
+  const page = view.page && now, money = isSoon(from, to) ? null : now.usd, g = M.beforeFee(m, from, to);
+  if (!(money > 0)) return { before: money === 0 ? '$0' : '–', after: money === 0 ? '$0' : '–', box: null };
+  const s = page ? { cut: page.cut || 0, keep: page.keep || 0, guess: !M.isSure(page, 'usd') } : M.split(list, money);
+  const rough = page && s.guess, t = guess => guess ? '~' : '', paid = money * g.ratio, before = t(rough || !g.sure) + usd(paid), after = t(rough) + usd(money);
+  return { before, after, box: () => {
+    const exact = el('button', { class: 'quiet', type: 'button', title: 'Before the fee is worked out with Apple’s 15% small business rate. Update the Google Sheet’s script to get RevenueCat’s own number.' }, 'Make it exact');
+    exact.addEventListener('click', openConnect);
+    const box = el('div', { class: 'card pop wide', role: 'dialog', 'aria-label': 'Where revenue goes' }, card('Where it goes', ...(m.rc.on && m.script < 4 && !DEMO ? [exact] : [])));
+    return { box, draw: () => moneyFlow(box, {
+      before: { name: 'Raw revenue', text: before }, after: { name: 'After Apple’s fee', text: after },
+      ends: [{ id: 'keep', name: 'You keep', text: t(s.guess) + usd(s.keep), color: 'var(--accent)', n: Math.max(0, s.keep) },
+        { id: 'cut', name: `Creators ${M.CREATOR_CUT * 100}%`, text: t(s.guess) + usd(s.cut), color: 'var(--s4)', n: s.cut },
+        { id: 'fee', name: g.sure ? 'Apple and tax' : 'Apple 15%', text: t(rough || !g.sure) + usd(paid - money), color: 'var(--silver)', n: paid - money }].filter(e => e.n > 0),
+    }) };
+  } };
+}
+
+/** A calendar of revenue, one month at a time. */
+let back = 0;
+function renderMonth() {
+  const today = new Date(), at = new Date(today.getFullYear(), today.getMonth() - back, 1), next = new Date(at.getFullYear(), at.getMonth() + 1, 1), days = {};
+  for (const x of M.moneyRows(m, '', at.getTime(), next.getTime())) { const d = new Date(x.t).getDate(); days[d] = (days[d] || 0) + x.n; }
+  const sum = Object.values(days).reduce((a, n) => a + n, 0), older = m.first < at.getTime();
+  const turn = (name, by, on) => { const b = el('button', { class: 'icon', type: 'button', 'aria-label': name, title: name, ...(on ? {} : { disabled: '' }) }, icon(by > 0 ? 'back' : 'next')); b.addEventListener('click', () => { back += by; renderMonth(); }); return b; };
+  $('month').replaceChildren(card(at.toLocaleDateString([], { month: 'long' }), el('b', {}, m.ready ? usd(sum) : '–'), el('span', { class: 'turns' }, turn('Month before', 1, older), turn('Month after', -1, back > 0))));
+  monthMap($('month'), { year: at.getFullYear(), month: at.getMonth(), days, last: back ? 31 : today.getDate() });
+}
+
+/** Small key numbers. MRR, ARR, subscribers and today are for the whole app right now, the rest follow the dates and page picked. */
+function renderBubbles(now, from, to, cash) {
+  const n = m.rc.now || {}, has = v => v !== undefined && v !== null, day = m.ready ? M.stats(m, '', midnight(0).getTime(), midnight(-1).getTime()).usd : null, money = isSoon(from, to) ? null : now.usd;
+  const each = (k, sure) => money !== null && now[k] > 0 ? (sure ? '' : '~') + usd(money / now[k]) : '–', sure = k => M.isSure(now, 'usd') && M.isSure(now, k);
+  $('bubbles').replaceChildren(...[
+    ['Raw revenue', cash.before, 'What people paid, before Apple’s fee. Press to see where it goes.', cash.box],
+    ['After Apple’s fee', cash.after, 'What’s left for you and your creators'],
+    ['MRR', has(n.mrr) ? usd(n.mrr) : '–', 'Monthly recurring revenue: every subscription as if it were paid by the month. From RevenueCat.'],
+    ['ARR', has(n.mrr) ? usd(n.mrr * 12) : '–', 'MRR times 12'],
+    ['Subscribers', has(n.active_subscriptions) ? fmt(n.active_subscriptions) : '–', 'Paying right now'],
+    ['Today', m.by === 'apple' || day === null ? '–' : day ? usd(day) : '$0', 'Revenue today, after Apple’s fee'],
+    ['Per customer', each('paid', sure('paid')), 'Revenue after Apple’s fee for each person who paid, in the dates picked'],
+    ['Per download', each('dl', sure('dl')), 'Revenue after Apple’s fee for each download, in the dates picked'],
+  ].map(([name, v, title, more]) => {
+    const box = el(more ? 'button' : 'div', { class: 'card bubble', title, ...(more ? { type: 'button', 'data-open': 'money', 'aria-expanded': 'false' } : {}) }, el('span', {}, name), el('b', {}, v));
+    if (more) box.addEventListener('click', () => openPop(box));
+    return box;
+  }));
 }
 
 const isSoon = (from, to) => m.by === 'apple' && (m.ready ? Math.min(to, m.through) : to) <= from; // "Today" before Apple has counted it
@@ -181,30 +222,51 @@ function renderFlow(now, list, steps, from, to) {
     ...(best ? [el('span', { class: 'top-one' }, badge(best, 24), `${best.name}: most ${rich ? 'revenue' : 'clicks'}, `, el('b', {}, rich ? (best.guess ? '~' : '') + usd(best.usd) : fmt(best.v[1])))] : []), el('span', { class: 'grow' }),
     ...(m.people.length && !view.page ? [seg('flow', [['all', 'All channels'], ['creators', 'Creators']])] : [])));
   if (!used.length) { $('flow').append(empty('No visits yet')); return; }
-  flow($('flow'), { stages, sources, best: best?.id, onPick: id => { if (id === 'creators') { view.flow = 'creators'; render(); } else if (view.page) pick(view.page); else if (list.some(p => p.page === id)) pick(id); } });
+  flow($('flow'), { stages, sources, best: best?.id, onRate: openPop, onPick: id => { if (id === 'creators') { view.flow = 'creators'; render(); } else if (view.page) pick(view.page); else if (list.some(p => p.page === id)) pick(id); } });
 }
 
 const STATE = { below: 'Below typical', above: 'Above typical', par: 'On par', early: 'Too early', guess: 'Estimate', plain: '', none: '' };
 const shortDay = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
-/** Each step between two stages: its rate, how each channel does, and what to fix. */
-function renderSteps(steps, ch, by) {
-  const fix = M.worst(steps);
-  $('steps').replaceChildren(...steps.map((s, i) => {
-    const rate = rateText(s), rows = by[i], known = rows.filter(r => r.sure);
-    const box = el('div', { class: 'card step ' + s.state }, el('div', { class: 'top' }, el('h2', {}, `${STAGES[i][0]} → ${STAGES[i + 1][0]}`), ...(STATE[s.state] ? [el('span', { class: 'chip ' + s.state }, s === fix ? 'Fix first' : STATE[s.state])] : [])),
-      el('div', { class: 'r' }, el('b', {}, rate), ...(s.bench ? [el('a', { href: s.source, target: '_blank', rel: 'noopener', title: s.who }, `Typical ${pct(s.bench)}`)] : []), el('span', { class: 'grow' }), ...(s.lost ? [el('span', { class: 'dim' }, `${fmt(Math.round(s.lost))} left`)] : [])));
-    if (known.length) {
-      const max = Math.max(s.bench || 0, ...known.map(r => Math.min(1, r.rate)), .001), full = Math.min(1, max * 1.05);
-      box.append(el('div', { class: 'by' }, ...rows.map(r => {
-        const c = ch.list.find(c => c.id === r.id), m = meter(r.sure ? Math.min(1, r.rate) : 0, s.bench, { max: full }); m.style.setProperty('--c', r.state === 'early' ? 'var(--s0)' : c.color);
-        return el('div', { class: 'q', title: r.sure ? `${fmt(Math.round(r.b))} of ${fmt(Math.round(r.a))}${r.state === 'early' ? '. Too early to tell.' : ''}` : 'Apple hides groups under 5 people' }, badge(c, 24), el('span', {}, c.name), m, el('b', {}, r.sure ? pct(Math.min(1, r.rate)) : '–'));
-      })));
-    } else if (s.id !== 'click' && rows.length) box.append(el('div', { class: 'wait' }, el('span', {}, m.apple.on ? m.store.length ? 'Too few people for Apple to name channels yet.' : 'Channels appear with Apple’s first report.' : 'Connect Apple to compare channels.'), ...(m.apple.on || DEMO ? [] : [connectButton()])));
-    if (s.rate !== null && (s.since || s.extra)) box.append(el('p', { class: 'dim' }, [s.since && `Since ${shortDay(s.since)}, when links were first counted.`, s.extra && 'Includes App Store search.'].filter(Boolean).join(' ')));
-    if (s.state === 'below' || (s.id === 'click' && s.rate !== null && s.a >= 50 && s.rate < .6)) box.append(el('p', {}, s.fix + ' ', ...(s.worth >= 1 ? [el('b', { title: 'If this step reached the typical rate and the rest stayed the same' }, `+${usd(Math.round(s.worth))} a month`)] : [])));
-    return box;
-  }));
+/** What's behind the rate between two stages: how each channel does, and what to fix. */
+function stepBox(steps, i, ch, by) {
+  const s = steps[i], fix = M.worst(steps);
+  const rate = rateText(s), rows = by[i], known = rows.filter(r => r.sure);
+  const box = el('div', { class: 'card step pop ' + s.state, role: 'dialog', 'aria-label': `${STAGES[i][0]} to ${STAGES[i + 1][0]}` }, el('div', { class: 'top' }, el('h2', {}, `${STAGES[i][0]} → ${STAGES[i + 1][0]}`), ...(STATE[s.state] ? [el('span', { class: 'chip ' + s.state }, s === fix ? 'Fix first' : STATE[s.state])] : [])),
+    el('div', { class: 'r' }, el('b', {}, rate), ...(s.bench ? [el('a', { href: s.source, target: '_blank', rel: 'noopener', title: s.who }, `Typical ${pct(s.bench)}`)] : []), el('span', { class: 'grow' }), ...(s.lost ? [el('span', { class: 'dim' }, `${fmt(Math.round(s.lost))} left`)] : [])));
+  if (known.length) {
+    const max = Math.max(s.bench || 0, ...known.map(r => Math.min(1, r.rate)), .001), full = Math.min(1, max * 1.05);
+    box.append(el('div', { class: 'by' }, ...rows.map(r => {
+      const c = ch.list.find(c => c.id === r.id), m = meter(r.sure ? Math.min(1, r.rate) : 0, s.bench, { max: full }); m.style.setProperty('--c', r.state === 'early' ? 'var(--s0)' : c.color);
+      return el('div', { class: 'q', title: r.sure ? `${fmt(Math.round(r.b))} of ${fmt(Math.round(r.a))}${r.state === 'early' ? '. Too early to tell.' : ''}` : 'Apple hides groups under 5 people' }, badge(c, 24), el('span', {}, c.name), m, el('b', {}, r.sure ? pct(Math.min(1, r.rate)) : '–'));
+    })));
+  } else if (s.id !== 'click' && rows.length) box.append(el('div', { class: 'wait' }, el('span', {}, m.apple.on ? m.store.length ? 'Too few people for Apple to name channels yet.' : 'Channels appear with Apple’s first report.' : 'Connect Apple to compare channels.'), ...(m.apple.on || DEMO ? [] : [connectButton()])));
+  if (s.rate !== null && (s.since || s.extra)) box.append(el('p', { class: 'dim' }, [s.since && `Since ${shortDay(s.since)}, when links were first counted.`, s.extra && 'Includes App Store search.'].filter(Boolean).join(' ')));
+  if (s.state === 'below' || (s.id === 'click' && s.rate !== null && s.a >= 50 && s.rate < .6)) box.append(el('p', {}, s.fix + ' ', ...(s.worth >= 1 ? [el('b', { title: 'If this step reached the typical rate and the rest stayed the same' }, `+${usd(Math.round(s.worth))} a month`)] : [])));
+  if (s.id === 'paid') for (const k of (m.rc.ranks || []).filter(k => /conversion to pay/i.test(k.name))) { const [lo, hi] = k.bucket.split('-').map(Number); box.append(el('p', { class: 'dim' }, `${lo >= 50 ? `Top ${100 - lo}%` : `Bottom ${hi}%`} of ${k.category || 'similar'} apps on RevenueCat${k.sure ? '' : ', with little data yet'}.`)); }
+  return box;
 }
+
+/** Opens details under the rate or widget that was pressed. Pressing it again, Escape or anywhere else closes it. */
+let details = null, open = null;
+const opener = () => document.querySelector('[data-open][aria-expanded=true]');
+function closePop() { open = null; document.querySelector('.pop')?.remove(); opener()?.setAttribute('aria-expanded', 'false'); }
+function openPop(button) {
+  const again = open === button.dataset.open;
+  closePop();
+  if (again) return;
+  open = button.dataset.open;
+  const home = button.closest('.flow, .bubbles'), { box, draw } = details(open), at = button.getBoundingClientRect(), all = home.getBoundingClientRect();
+  const edge = home.matches('.bubbles') ? 0 : home.clientWidth < 760 ? 16 : 32, wide = Math.min(draw ? 520 : 384, home.clientWidth - edge * 2), mid = at.left + at.width / 2 - all.left;
+  const left = Math.max(edge, Math.min(home.clientWidth - edge - wide, mid - wide / 2));
+  box.style.cssText = `left:${left}px;top:${at.bottom - all.top + 12}px;width:${wide}px;--from:${mid - left}px`;
+  button.setAttribute('aria-expanded', 'true');
+  home.append(box);
+  draw?.();
+}
+/** Stays open when new numbers come in. */
+function reopen() { const b = open !== null && document.querySelector(`[data-open="${open}"]`); open = null; if (b) openPop(b); else closePop(); }
+document.addEventListener('click', e => { if (open !== null && !e.target.closest('.pop, [data-open]')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && open !== null) { const b = opener(); closePop(); b?.focus(); } });
 
 const COLUMNS = [['visits', 'Visits'], ['clicks', 'Clicks'], ['dl', 'Downloads'], ['paid', 'Paid'], ['rate', 'Paid rate'], ['usd', 'Revenue'], ['cut', 'Creator’s half'], ['keep', 'You keep']];
 function renderPages(list, now) {
@@ -249,24 +311,14 @@ function downloadsBox(p, guess) {
   return box;
 }
 
-function renderMoney(from, to, now) {
-  const rows = M.moneyRows(m, view.page, from, to), whole = !view.page || rows.reduce((a, r) => a + r.n, 0) >= .8 * now.usd;
-  if (!m.ready || view.range === 1) { $('money').replaceChildren(card('By day'), m.ready ? empty('Pick 7 days or more') : el('div', { class: 'empty' }, connectButton())); return; }
-  if (view.page && (!rows.length || !whole)) { $('money').replaceChildren(card('By day'), empty('Only known for all pages')); return; }
-  const d = dayColumns(rows, span());
-  d.cols.forEach(c => { if (c.v.usd < 0) c.v.usd = 0; });
-  chart($('money'), { ...d, title: `By ${d.unit.toLowerCase()}`, mini: true, groups: [{ id: 'usd', name: 'Revenue', color: 'var(--accent)' }], what: 'revenue', legend: false, show: n => '$' + fmt(Math.round(n)) });
+/** Visits or App Store clicks, always one column a day and never fewer than 30 days, so the trend shows. */
+function renderDays(to) {
+  const days = Math.max(30, span()), clicks = view.traffic === 'clicks', what = clicks ? 'App Store clicks' : 'visits';
+  const rows = M.visitRows(m, view.page, midnight(days - 1).getTime(), to, clicks), sum = rows.reduce((a, r) => a + r.n, 0);
+  chart($('days'), { ...dayColumns(rows, days, 1), title: 'Traffic by day', groups: M.GROUPS, what, legend: !view.page });
+  const top = card('Traffic by day', el('span', { class: 'dim' }, `${fmt(sum)} in ${days} days`), seg('traffic', [['visits', 'Visits'], ['clicks', 'App Store clicks']]));
+  $('days').querySelector('h2').replaceWith(top);
 }
-
-function renderDays(from, to) {
-  const rows = M.visitRows(m, view.page, from, to), groups = M.GROUPS;
-  if (view.range === 1) {
-    const cols = Array.from({ length: 24 }, (_, h) => ({ label: hourName(h), full: hourName(h), v: {} }));
-    for (const r of rows) { const v = cols[new Date(r.t).getHours()].v; v[r.group] = (v[r.group] || 0) + r.n; }
-    chart($('days'), { title: 'Visits today', unit: 'Hour', cols, ticks: [0, 6, 12, 18], groups, what: 'visits', legend: !view.page });
-  } else chart($('days'), { ...dayColumns(rows, span()), title: 'Visits', groups, what: 'visits', legend: !view.page });
-}
-
 function renderHeat(from, to) {
   // A single day says nothing about the week.
   const rows = M.visitRows(m, view.page, span() < 7 ? midnight(6).getTime() : from, to), grid = Array.from({ length: 7 }, () => Array(24).fill(0));
@@ -274,18 +326,6 @@ function renderHeat(from, to) {
   const max = Math.max(...grid.flat()), d = grid.findIndex(row => row.includes(max));
   $('heat').replaceChildren(card('Best time to post', ...(max ? [el('span', { class: 'dim' }, `Busiest: ${new Date(2026, 1, 1 + d).toLocaleDateString([], { weekday: 'long' })}, ${hourName(grid[d].indexOf(max))}`)] : [])));
   heatmap($('heat'), grid, 'visits');
-}
-
-function renderLive() {
-  const r = m.rc, n = r.now || {}, show = [['MRR', n.mrr, usd], ['Subscribers', n.active_subscriptions, fmt], ['New, 28 days', n.new_customers, fmt]];
-  $('live').replaceChildren(card('Right now', ...(r.on ? [el('span', { class: 'dim' }, 'RevenueCat')] : [])));
-  if (!r.on) { $('live').append(el('div', { class: 'empty' }, connectButton())); return; }
-  $('live').append(el('div', { class: 'nums' }, ...show.map(([name, v, f]) => el('div', {}, el('b', {}, v === undefined || v === null ? '–' : f(Math.round(v))), el('span', {}, name)))));
-  const ranks = (r.ranks || []).filter(k => !/trial/i.test(k.name));
-  if (ranks.length) $('live').append(el('div', { class: 'ranks' }, ...ranks.slice(0, 5).map(k => {
-    const [lo, hi] = k.bucket.split('-').map(Number);
-    return el('div', { title: `Against ${k.category || 'similar'} apps${k.sure ? '' : '. Not much data yet.'}` }, el('span', { class: 'dim' }, k.name), el('span', {}, lo >= 50 ? `Top ${100 - lo}%` : `Bottom ${hi}%`));
-  })));
 }
 
 /* ---------- windows ---------- */
@@ -314,7 +354,7 @@ const b = text => el('b', {}, text), a = (text, href) => el('a', { href, target:
 function fillConnect() {
   const body = $('connect-body');
   const update = [];
-  if (m.script < 3) {
+  if (m.script < 4) {
     const copy = el('button', { class: 'go', type: 'button' }, 'Copy the script');
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(await (await fetch('waitlist/apps-script.gs', { cache: 'no-cache' })).text()); copy.textContent = 'Copied'; } catch { copy.textContent = 'Couldn’t copy. Try again.'; }
@@ -379,6 +419,10 @@ $('new-link').addEventListener('submit', async e => {
   } catch (err) { say(err.message, 'bad'); }
   b.disabled = false;
 });
+
+// The edge of each glass card catches the light near the pointer.
+let lit = 0;
+addEventListener('pointermove', e => { if (lit || e.pointerType === 'touch') return; lit = requestAnimationFrame(() => { lit = 0; for (const c of document.querySelectorAll('.card, .at')) { const b = c.getBoundingClientRect(); c.style.setProperty('--mx', `${e.clientX - b.left}px`); c.style.setProperty('--my', `${e.clientY - b.top}px`); } }); }, { passive: true });
 
 // New numbers every 5 minutes while the page is open, unless something is being typed.
 setInterval(() => { if (!DEMO && m && !document.hidden && !$('app').hidden && !document.querySelector('dialog[open]') && document.activeElement?.tagName !== 'INPUT') load(true); }, 5 * 60 * 1000);

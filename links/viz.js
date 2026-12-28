@@ -25,9 +25,9 @@ export function tipFor(plot) {
  * People moving through the stages. Each channel comes in from its own logo on the left and leaves the screen on the right. What fades out is people leaving.
  * stages: [{ name, value, text, more: [nodes], rate, state }] (rate is the share that comes from the stage before), sources: [{ id, name, color, person, v: [per stage], sure: [per stage] }]. value null = not connected yet.
  * Parts that aren't sure (shared out, not counted per channel) are drawn fainter.
- * best is the id of the channel with the strongest ripples. power.js draws the light.
+ * best is the id of the channel with the strongest ripples. power.js draws the light. onRate(button) runs when a rate is pressed, and its data-open says which.
  */
-export function flow(box, { stages, sources, best, onPick }) {
+export function flow(box, { stages, sources, best, onPick, onRate }) {
   const W = box.clientWidth || 700, small = W < 900, edge = small ? 16 : 32, head = small ? 112 : 144, gap = small ? 10 : 16, node = 6, dot = small ? 32 : 40, slot = dot + 8;
   const bx = small ? edge + dot / 2 : 156, first = small ? 60 : Math.round(Math.max(232, W * .18));
   const label = small ? Math.floor((W - edge - first - 3 * 8) / 4) : Math.round(Math.min(184, (W - edge - first - 3 * 72) / 4)); // room for the rates between the widgets
@@ -86,11 +86,51 @@ export function flow(box, { stages, sources, best, onPick }) {
     s.append(g);
   });
 
+  const rate = (i, st) => { const b = el('button', { type: 'button', 'data-open': i - 1, 'aria-expanded': 'false', 'aria-label': `${stages[i - 1].name} to ${st.name}: ${st.rate}. Show details` }, st.rate); b.addEventListener('click', () => onRate(b)); return b; };
   plot.prepend(s, ...stages.map((st, i) => el('div', { class: 'at' + (i < known ? '' : ' off'), style: `left:${x(i)}px;width:${label}px` }, el('span', {}, st.name), el('b', {}, st.text), ...(st.more || []))),
-    ...stages.flatMap((st, i) => i && st.rate ? [el('div', { class: 'turn ' + (st.state || ''), title: `${stages[i - 1].name} → ${st.name}`, style: `left:${x(i - 1) + label}px;width:${x(i) - x(i - 1) - label}px` }, el('b', {}, st.rate))] : []));
+    ...stages.flatMap((st, i) => i && st.rate ? [el('div', { class: 'turn ' + (st.state || ''), title: `${stages[i - 1].name} → ${st.name}`, style: `left:${x(i - 1) + label}px;width:${x(i) - x(i - 1) - label}px` }, rate(i, st))] : []));
   if (small) box.append(el('div', { class: 'legend' }, ...list.map(q => el('span', {}, el('i', { style: `background:${q.color}` }), q.name))));
   box.append(plot);
   forward = power(plot, { W, H, sources: light });
+}
+
+/**
+ * Where the money goes, in the same light: what people paid, what's left after Apple, and who gets it.
+ * before and after are { name, text }, ends are { id, name, text, color, n } from top to bottom. The one called "fee" leaves first.
+ */
+export function moneyFlow(box, { before, after, ends }) {
+  const plot = el('div', { class: 'plot flow money' });
+  box.append(plot);
+  const W = plot.clientWidth || 560, H = 204, top = 76, room = H - top, label = W < 420 ? 100 : 124, x2 = Math.round(W * .44), x3 = W - label - 12, node = 4;
+  const k = 60 / ends.reduce((a, e) => a + e.n, 0), h = ends.map(e => Math.max(2.5, e.n * k)), all = h.reduce((a, n) => a + n, 0), mid = top + room / 2;
+  plot.style.height = `${H}px`;
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': [before, after, ...ends].map(e => `${e.name}: ${e.text}`).join(', ') });
+  const kept = ends.reduce((a, e, i) => a + (e.id === 'fee' ? 0 : h[i]), 0);
+  let y0 = mid - all / 2, y1 = mid - 8 - kept / 2;
+  const light = ends.map((e, i) => {
+    const row = top + room * (i + .5) / ends.length, a = y0, fee = e.id === 'fee', b = fee ? mid + kept / 2 + 8 : y1;
+    y0 += h[i]; if (!fee) y1 += h[i];
+    const seg = (xa, ya, xb, yb) => ({ x0: xa, y0: ya, h0: h[i], x1: xb, y1: yb, h1: h[i], sure: true });
+    s.append(svg('rect', { x: 0, y: a, width: node, height: h[i], fill: e.color }), ...(fee ? [] : [svg('rect', { x: x2, y: b, width: node, height: h[i], fill: e.color })]), svg('rect', { x: x3, y: row - h[i] / 2, width: node, height: h[i], rx: 2, fill: e.color }));
+    return { id: e.id, color: e.color, best: i === 0, x: 0, segs: [seg(node, a, x2, b), seg(x2 + (fee ? 0 : node), b, x3, row - h[i] / 2)], stops: [{ x: x3 + 2, y: row - h[i] / 2, h: h[i] }, ...(i ? [] : [{ x: 2, y: mid - all / 2, h: all }, { x: x2 + 2, y: mid - 8 - kept / 2, h: kept }])] };
+  });
+  const say = (e, x, y, kind) => el('div', { class: 'leg ' + kind, style: `left:${x}px;top:${y}px`, ...(e.title ? { title: e.title } : {}) }, el('span', {}, e.name), el('b', {}, e.text));
+  plot.append(s, say(before, 0, 0, 'main'), say(after, x2, 0, 'main'), ...ends.map((e, i) => say(e, x3 + 14, top + room * (i + .5) / ends.length - 20, 'end')));
+  power(plot, { W, H, sources: light, wave: 18 });
+}
+
+/** One month of days, darker to brighter by money, from the month's worst day to its best. days is { 1: 12.5, ... }, last is the last day that has happened. */
+export function monthMap(box, { year, month, days, last }) {
+  const first = new Date(year, month, 1).getDay(), count = new Date(year, month + 1, 0).getDate(), sold = Object.values(days).filter(n => n > 0), max = Math.max(1, ...sold), low = sold.length > 3 ? Math.min(...sold) * .9 : 0;
+  const plot = el('div', { class: 'plot month' }), tip = tipFor(plot);
+  for (let d = 0; d < 7; d++) plot.append(el('span', {}, new Date(2026, 1, 1 + d).toLocaleDateString([], { weekday: 'narrow' }))); // 1 Feb 2026 is a Sunday
+  for (let d = 1; d <= count; d++) {
+    const n = Math.max(0, days[d] || 0), v = n ? (n - low) / (max - low) : 0, name = new Date(year, month, d).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    const c = el('i', { class: d > last ? 'later' : v > .6 ? 'hot' : '', style: `--v:${n ? Math.round(12 + 88 * Math.max(0, v)) : 0}%${d === 1 ? `;grid-column:${first + 1}` : ''}`, role: 'img', 'aria-label': `${name}: ${usd(n)}` }, String(d));
+    if (d <= last) { c.addEventListener('pointerenter', () => tip.show(c.offsetLeft + c.offsetWidth / 2, c.offsetTop + c.offsetHeight / 2, name, [[usd(n), 'after Apple’s fee']])); c.addEventListener('pointerleave', tip.hide); }
+    plot.append(c);
+  }
+  box.append(plot);
 }
 
 /** Visits by weekday and hour. grid[day][hour], Sunday first. */

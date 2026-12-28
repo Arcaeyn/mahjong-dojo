@@ -151,9 +151,9 @@ function visits_(from, source) {
   return Object.keys(sums).map(k => JSON.parse(k).concat(sums[k]));
 }
 
-// Everything the owner's dashboard shows. v: 3 tells the page that this script counts everyone who paid, not only trial conversions.
+// Everything the owner's dashboard shows. v tells the page what this script sends: from 3 on, everyone who paid and not only trial conversions; from 4 on, revenue before Apple's fee too.
 function dashboard_() {
-  return { ok: true, v: 3, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_(), apple: appleData_(), rc: revenueCat_() };
+  return { ok: true, v: 4, visits: visits_(Date.now() - DASH_DAYS * 864e5), links: links_(), apple: appleData_(), rc: revenueCat_() };
 }
 
 // One creator's own page: only their link's numbers, since the start.
@@ -343,7 +343,7 @@ function connect_(v) {
   const p = props_();
   try {
     if (v.service === 'revenuecat') {
-      CacheService.getScriptCache().remove('rc3');
+      CacheService.getScriptCache().remove('rc4');
       if (v.off) { ['RC_KEY', 'RC_PROJECT'].forEach(k => p.deleteProperty(k)); return dashboard_(); }
       const key = String(v.key || '').trim();
       if (!/^sk_/.test(key)) throw new Error('That needs to be a secret key. It starts with sk_.');
@@ -609,13 +609,14 @@ function newPayers_(names) {
 function revenueCat_() {
   const p = props_(), key = p.getProperty('RC_KEY'), project = p.getProperty('RC_PROJECT');
   if (!key) return { on: false };
-  const cache = CacheService.getScriptCache(), saved = cache.get('rc3');
+  const cache = CacheService.getScriptCache(), saved = cache.get('rc4');
   if (saved) return JSON.parse(saved);
   const out = { on: true, error: '', at: Date.now(), days: [], now: {}, ranks: [] };
   // One part failing (say, a permission the key doesn't have) leaves the others working.
   const attempt = (f, other) => { try { return f(); } catch (err) { out.error = out.error || String(err.message || err).slice(0, 300); return other; } };
   const chart = (name, extra, pick) => attempt(() => rcChart_(name, key, project, extra, pick), {});
-  const parts = { usd: chart('revenue', '&selectors=' + encodeURIComponent('{"revenue_type":"proceeds"}')), paid: chart('actives_new', '', newPayers_),
+  // Revenue twice: what's left after tax and Apple's fee, and what people paid (the chart's own default).
+  const parts = { usd: chart('revenue', '&selectors=' + encodeURIComponent('{"revenue_type":"proceeds"}')), gross: chart('revenue'), paid: chart('actives_new', '', newPayers_),
     dl: chart('customers_new') };
   const days = {};
   Object.keys(parts).forEach(m => Object.keys(parts[m]).forEach(d => { (days[d] = days[d] || {})[m] = parts[m][d]; }));
@@ -625,6 +626,6 @@ function revenueCat_() {
     out.ranks = rcGet_(`/projects/${project}/benchmarks`, key).metrics.filter(m => m.percentile_bucket && m.store === 'app_store')
       .map(m => ({ name: m.metric_display_name, bucket: m.percentile_bucket, sure: m.is_eligible_for_benchmarking, category: m.comparison_category }));
   } catch (err) { /* ranks are a bonus, and need their own permission */ }
-  cache.put('rc3', JSON.stringify(out), out.error ? 60 : 900);
+  cache.put('rc4', JSON.stringify(out), out.error ? 60 : 900);
   return out;
 }

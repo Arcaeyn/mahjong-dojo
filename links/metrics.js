@@ -3,6 +3,7 @@
 
 export const DAY = 864e5, HOUR = 36e5;
 export const CREATOR_CUT = .5;   // creators get half of what's left after Apple's fee
+export const APPLE_FEE = .15;     // Apple's small business rate, used until RevenueCat's own number is there
 export const APP_STORE = 'appstore', UNNAMED = 'unnamed';
 
 // Each group keeps its color whatever is on screen.
@@ -171,6 +172,12 @@ export function pages(m, from, to) {
 /** Whether a page's number is mostly Apple's own, rather than shared out. */
 export const isSure = (p, k) => (p.sure?.[k] ?? 1) >= .8;
 
+/** What people paid for every dollar left after Apple's fee. Only sure once the sheet's script sends both (version 4). */
+export function beforeFee(m, from, to) {
+  const paid = sumOf(m.days, 'gross', from, to), left = sumOf(m.days, 'usd', from, to);
+  return paid > 0 && left > 0 && paid >= left ? { ratio: paid / left, sure: true } : { ratio: 1 / (1 - APPLE_FEE), sure: false };
+}
+
 /** What creators are owed in total, and what's left. */
 export function split(list, usd) {
   const cut = list.reduce((a, p) => a + (p.cut || 0), 0);
@@ -253,8 +260,8 @@ export function stepsBy(m, keyOf, from, to) {
 /** The step to fix first: the one furthest under its typical rate. */
 export const worst = list => list.filter(s => s.state === 'below').sort((a, b) => a.rate / a.bench - b.rate / b.bench)[0] || null;
 
-/** Rows for the day chart: visits by group, or money in. */
-export const visitRows = (m, page, from, to) => m.visits.filter(r => isVisit(r.kind) && r.t >= from && r.t < to && (!page || r.page === page)).map(r => ({ t: r.t, n: r.n, group: groupOf(r.page, m.people) }));
+/** Rows for the day charts: visits (or App Store clicks) by group, or money in. */
+export const visitRows = (m, page, from, to, clicks = false) => m.visits.filter(r => (clicks ? isClick : isVisit)(r.kind) && r.t >= from && r.t < to && (!page || r.page === page)).map(r => ({ t: r.t, n: r.n, group: groupOf(r.page, m.people) }));
 export function moneyRows(m, page, from, to) {
   const rows = !page ? m.days : page === APP_STORE ? m.store.filter(r => isSearch(r.channel)) : m.named.filter(r => r.page === page && r.period === 'D');
   return rows.filter(r => r.metric === 'usd' && within(r, from, to)).map(r => ({ t: r.from, n: r.n, group: 'usd' }));

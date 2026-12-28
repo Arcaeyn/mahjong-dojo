@@ -47,9 +47,10 @@ export function demo(now = Date.now()) {
   // RevenueCat: the same totals by day, with the last 2 days that Apple doesn't have yet.
   const live = {};
   for (const [k, n] of Object.entries(sums)) { const [level, , day, , metric] = k.split('|'); if (level === 'all') (live[day] ||= {})[metric] = Math.round(((live[day]?.[metric] || 0) + n) * 100) / 100; }
-  for (const ago of [1, 0]) { const d = new Date(now), last = new Date(now); d.setDate(d.getDate() - ago); last.setDate(last.getDate() - 2 - ago); const v = live[key(last)] || {}, part = ago ? 1 : .6; live[key(d)] = { dl: Math.round((v.dl || 0) * part), paid: Math.round((v.paid || 0) * part), usd: Math.round((v.usd || 0) * part * 100) / 100 }; }
+  for (const v of Object.values(live)) if (v.usd) v.gross = Math.round(v.usd / .85 * 100) / 100;
+  for (const ago of [1, 0]) { const d = new Date(now), last = new Date(now); d.setDate(d.getDate() - ago); last.setDate(last.getDate() - 2 - ago); const v = live[key(last)] || {}, part = ago ? 1 : .6; live[key(d)] = { dl: Math.round((v.dl || 0) * part), paid: Math.round((v.paid || 0) * part), usd: Math.round((v.usd || 0) * part * 100) / 100, gross: Math.round((v.usd || 0) / .85 * part * 100) / 100 }; }
   return {
-    ok: true, v: 3, visits,
+    ok: true, v: 4, visits,
     links: Object.entries(names).map(([slug, name]) => ({ slug, name, key: 'sample'.padEnd(32, '0'), added: now - 90 * 24 * H, downloads: null, updated: null })),
     apple: { on: true, synced: now - 3 * H, error: '', rows },
     rc: { on: true, error: '', at: now, days: Object.entries(live).sort(), now: { mrr: 1284, active_subscriptions: 512, new_customers: 7388 },

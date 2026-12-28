@@ -4,7 +4,7 @@
 
 // Strand colors from the top edge of a channel to the bottom one. The others use their own color.
 const TINTS = {
-  dark: { tiktok: ['#25f4ee', '#ffffff', '#cfd6da', '#ffffff', '#e6eaec', '#ffffff', '#cfd6da', '#fe2c55'], instagram: ['#6a5cff', '#8f3dff', '#b13cff', '#d23cf0', '#ff3ea5'], website: ['#19e6b8', '#00a888'], creators: ['#ffc757', '#d28e05'], appstore: ['#4fd2ff', '#338ced'] },
+  dark: { tiktok: ['#25f4ee', '#ffffff', '#cfd6da', '#ffffff', '#e6eaec', '#ffffff', '#cfd6da', '#fe2c55'], instagram: ['#6a5cff', '#8f3dff', '#b13cff', '#d23cf0', '#ff3ea5'], website: ['#19e6b8', '#00a888'], creators: ['#ffc757', '#d28e05'], appstore: ['#4fd2ff', '#338ced'], keep: ['#8dffe0', '#19e6b8', '#2fc79d'], cut: ['#ffc757', '#d28e05'], fee: ['#ffffff', '#9aa3a8'] },
   light: { tiktok: ['#00c4bf', '#0d0f10', '#3a4044', '#0d0f10', '#24282b', '#0d0f10', '#3a4044', '#fe2c55'], instagram: ['#5b4bff', '#7a2cf5', '#9a2cf0', '#c026d3', '#f0338f'] },
 };
 const SMOOTH = t => t * t * (3 - 2 * t), mod = (a, n) => ((a % n) + n) % n;
@@ -12,9 +12,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
  * sources: [{ id, color, best, x, segs, stops }]. segs: [{ x0, y0, h0, x1, y1, h1, sure, leaves }] with y the top edge and h the thickness,
- * stops: [{ x, y, h }] are the logo and the stages. Returns a function that brings one source forward (null for all).
+ * stops: [{ x, y, h }] are the logo and the stages. wave is how far a shock wave spreads. Returns a function that brings one source forward (null for all).
  */
-export function power(plot, { W, H, sources }) {
+export function power(plot, { W, H, sources, wave = 44 }) {
   const dark = matchMedia('(prefers-color-scheme: dark)').matches, dpr = Math.min(devicePixelRatio || 1, W > 1600 ? 1.5 : 2);
   const canvas = (w, h, name) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h), className: name });
   const glow = canvas(W / 4, H / 4, 'glow'), sharp = canvas(W * dpr, H * dpr, 'strands'), c = sharp.getContext('2d'), g = glow.getContext('2d');
@@ -90,7 +90,7 @@ export function power(plot, { W, H, sources }) {
         if (age < 0 || age > 1.2) continue;
         const [r, gr, b] = s.tints[Math.min(1, s.tints.length - 1)], out = 1 - (1 - age / 1.2) ** 2;
         c.strokeStyle = `rgba(${r},${gr},${b},${((1 - age / 1.2) ** 2 * (s.best ? .8 - late : .28) * s.level).toFixed(3)})`; c.lineWidth = 1.5;
-        c.beginPath(); c.ellipse(o.x, o.y + o.h / 2, (o.round || 4) + out * (s.best ? 44 : 20), o.h / 2 + out * (s.best ? 44 : 20), 0, 0, 7); c.stroke();
+        c.beginPath(); c.ellipse(o.x, o.y + o.h / 2, (o.round || 4) + out * wave * (s.best ? 1 : .45), o.h / 2 + out * wave * (s.best ? 1 : .45), 0, 0, 7); c.stroke();
       }
     }
     g.clearRect(0, 0, glow.width, glow.height);

@@ -70,12 +70,12 @@ test('RevenueCat: reads both kinds of chart, and one refused part leaves the res
     if (/\/projects$/.test(url)) return { body: { items: [{ id: 'proj1' }] } };
     if (/overview/.test(url)) return { body: { metrics: [{ id: 'mrr', value: 120 }] } };
     if (/benchmarks/.test(url)) return { code: 403, body: { message: 'no' } };
-    if (/charts\/revenue/.test(url)) { assert.match(decodeURIComponent(url), /"revenue_type":"proceeds"/); return { body: { values: [{ cohort: t, measure: 0, value: 29.7 }, { cohort: t, measure: 1, value: 1 }] } }; }
+    if (/charts\/revenue/.test(url)) return { body: { values: [{ cohort: t, measure: 0, value: /"revenue_type":"proceeds"/.test(decodeURIComponent(url)) ? 29.7 : 34.99 }, { cohort: t, measure: 1, value: 1 }] } };
     if (/actives_new/.test(url)) return { body: { values: [[t, 4]] } };
     return { code: 403, body: { message: 'not allowed' } };
   };
   const { rc } = google({ http }).owner({ type: 'connect', service: 'revenuecat', key: 'sk_test' });
-  assert.deepEqual(rc.days, [['2026-12-20', { usd: 29.7, paid: 4 }]]);
+  assert.deepEqual(rc.days, [['2026-12-20', { usd: 29.7, gross: 34.99, paid: 4 }]]);
   assert.equal(rc.now.mrr, 120);
   assert.match(rc.error, /not allowed/);
 });
@@ -91,7 +91,7 @@ function young() {
 
 test('RevenueCat: everyone who paid counts, not only trial conversions', () => {
   const { d, now, from, week, to } = young(), m = M.model(d, now);
-  assert.equal(d.v, 3); assert.equal(m.by, 'rc');
+  assert.equal(d.v, 4); assert.equal(m.by, 'rc');
   assert.deepEqual([M.stats(m, '', from, to).dl, M.stats(m, '', from, to).paid], [960, 9]);
   assert.equal(M.stats(m, '', week, to).paid, 6);
 });
@@ -113,6 +113,19 @@ test('with the script before this, paid is at least today’s subscribers, and u
   assert.equal(M.stats(m, '', from, to).paid, 9);
   assert.equal(M.stats(m, '', week, to).paid, null);
   assert.ok(M.pages(m, week, to).every(p => p.paid === null));
+});
+
+test('revenue before Apple’s fee: RevenueCat’s number, or 15% with an older script', () => {
+  const { d, now, from, to } = young(), sent = M.beforeFee(M.model(d, now), from, to);
+  assert.ok(sent.sure && Math.abs(sent.ratio - 30 / 24.7) < 1e-9);
+  const old = M.beforeFee(M.model({ ...d, v: 3, rc: { ...d.rc, days: d.rc.days.map(([k, { gross, ...v }]) => [k, v]) } }, now), from, to);
+  assert.ok(!old.sure && Math.abs(old.ratio - 1 / .85) < 1e-9);
+});
+
+test('visits and App Store clicks are counted apart', () => {
+  const now = new Date(2026, 11, 27, 15).getTime(), h = Math.floor(now / 36e5), base = young().d;
+  const m = M.model({ ...base, visits: [[h, 'open', 'tiktok', 10], [h, 'tap', 'tiktok', 4], [h, 'appstore', 'direct', 3]] }, now), n = c => M.visitRows(m, '', 0, now + 36e5, c).reduce((a, r) => a + r.n, 0);
+  assert.deepEqual([n(false), n(true)], [13, 7]);
 });
 
 test('visits and campaigns land on the same page', () => {

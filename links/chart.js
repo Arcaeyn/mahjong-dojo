@@ -14,8 +14,7 @@ export function svg(tag, attrs = {}, ...kids) {
   e.append(...kids);
   return e;
 }
-const plain = n => n.toLocaleString();
-export const fmt = plain;
+export const fmt = n => n.toLocaleString();
 export const hourName = h => new Date(2026, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
 export const dayName = d => d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 export function midnight(daysAgo) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - daysAgo); return d; }
@@ -28,9 +27,9 @@ export function hourColumns(rows) {
 }
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, ' ');
 
-/** One column per day for the last `range` days (per week for more than 60), and which of them get a label. */
-export function dayColumns(rows, range) {
-  const start = midnight(range - 1), step = range > 60 ? 7 : 1, n = Math.ceil(range / step), every = n <= 7 ? 1 : Math.ceil(n / 5);
+/** One column per day for the last `range` days (per week for more than 60, unless step says otherwise), and which of them get a label. */
+export function dayColumns(rows, range, step = range > 60 ? 7 : 1) {
+  const start = midnight(range - 1), n = Math.ceil(range / step), every = n <= 7 ? 1 : Math.ceil(n / 5);
   const cols = Array.from({ length: n }, (_, i) => {
     const a = new Date(start); a.setDate(a.getDate() + i * step);
     const b = new Date(a); b.setDate(b.getDate() + step - 1);
@@ -48,9 +47,9 @@ function add(col, r) { col.v[r.group] = (col.v[r.group] || 0) + r.n; }
 
 /**
  * Stacked columns, one color per group, with a tooltip and a table of the same numbers.
- * mini leaves out the scale and the table, for a small spot. groups are { id, name, color }; what is the thing counted ("visits"); legend shows the color key; show writes a number (as dollars, say).
+ * groups are { id, name, color }; what is the thing counted ("visits"); legend shows the color key.
  */
-export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, legend = true, mini = false, show: fmt = plain }) {
+export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, legend = true }) {
   groups = groups.filter(g => cols.some(c => c.v[g.id]));
   card.replaceChildren(el('h2', {}, title), ...(sub ? [el('p', { class: 'sub' }, sub)] : []));
   if (!groups.length) { card.append(el('p', { class: 'msg' }, `No ${what} in this time yet.`)); return; }
@@ -59,15 +58,14 @@ export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, 
   const totals = cols.map(c => groups.reduce((a, g) => a + (c.v[g.id] || 0), 0));
   const max = Math.max(...totals);
   const rough = max / 4, mag = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(1, [1, 2, 5, 10].map(m => m * mag).find(s => s >= rough)), top = mini ? max : Math.ceil(max / step) * step;
+  const step = Math.max(1, [1, 2, 5, 10].map(m => m * mag).find(s => s >= rough)), top = Math.ceil(max / step) * step;
 
   const plot = el('div', { class: 'plot' });
   card.append(plot);
-  const W = plot.clientWidth || 640, H = mini ? 104 : 200, left = mini ? 0 : 14 + 7 * fmt(top).length, base = H - 24, head = 18;
-  const y = v => base - v / top * (base - head), band = (W - left) / cols.length, w = Math.min(24, Math.max(3, band * .68));
+  const W = plot.clientWidth || 640, H = 200, left = 14 + 7 * fmt(top).length, base = H - 24, head = 18;
+  const y = v => base - v / top * (base - head), band = (W - left) / cols.length, w = Math.min(24, Math.max(Math.min(3, band * .8), band * .68));
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'group', 'aria-label': title });
-  if (mini) s.append(svg('line', { x1: 0, x2: W, y1: base, y2: base, stroke: 'var(--axis)' }));
-  else for (let v = 0; v <= top; v += step) {
+  for (let v = 0; v <= top; v += step) {
     s.append(svg('line', { x1: left, x2: W, y1: y(v), y2: y(v), stroke: v ? 'var(--grid)' : 'var(--axis)' }), svg('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v)));
   }
   const tip = el('div', { class: 'tip', hidden: '' });
@@ -98,7 +96,6 @@ export function chart(card, { title, sub = '', unit, cols, ticks, groups, what, 
     s.append(g);
   });
   plot.append(s, tip);
-  if (mini) return;
 
   const head2 = el('tr', {}, el('th', {}, unit), ...groups.map(g => el('th', {}, g.name)), el('th', {}, 'Total'));
   card.append(el('details', {}, el('summary', {}, 'Table'), el('div', { class: 'scroll' }, el('table', {}, head2,

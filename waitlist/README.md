@@ -124,6 +124,8 @@ The keys are kept in the script's properties, not in the sheet or the website, a
 **How the numbers work**
 
 - Revenue is what's left after Apple's fee and taxes. Creators get half of that (`CREATOR_CUT` in `links/metrics.js`).
+- **Before Apple's fee** is RevenueCat's own revenue number, and **after** is its proceeds (tax is taken out there too). With a script older than version 4, before is worked out from Apple's 15% small business rate and marked `~`.
+- **ARR** is MRR times 12.
 - **Paid** is people paying for the first time: trial conversions, intro offers and direct subscriptions in RevenueCat's Paid Subscriptions chart. Since launch, it's never less than today's subscribers.
 - App Store → Download only compares days when links were counted. Without Apple's reports it includes people from App Store search, so it can go over 100%.
 - Without Apple's reports, downloads are shared by App Store clicks (never more than were clicked), and the rest are **Not from a link**. Paid and revenue follow the downloads. All of it has a `~`, so don't pay creators from it.
