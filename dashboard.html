@@ -9,6 +9,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="links/dashboard.css">
+<link rel="stylesheet" href="links/look.css">
 </head>
 <body>
 <section class="card" id="login" hidden>
@@ -36,20 +37,19 @@
   <main id="data">
     <p class="msg bad" id="app-msg" role="alert"></p>
     <div class="note" id="note" hidden></div>
-    <section class="card kpis" id="kpis" aria-label="Totals"></section>
-    <div class="grid wide-left">
-      <section class="card" id="flow"></section>
-      <section class="card" id="drops"></section>
+    <div class="lead">
+      <section class="total" id="total"></section>
+      <section id="money"></section>
     </div>
-    <section class="card" id="pages"></section>
-    <div class="grid three">
-      <section class="card" id="money"></section>
-      <section class="card" id="quality"></section>
-      <section class="card" id="days"></section>
-    </div>
-    <div class="grid wide-left" id="last">
-      <section class="card" id="heat"></section>
-      <section class="card" id="live"></section>
+    <section id="flow"></section>
+    <section class="steps" id="steps" aria-label="Conversions"></section>
+    <div class="body">
+      <section class="card" id="pages"></section>
+      <div class="last">
+        <section class="card" id="days"></section>
+        <section class="card" id="heat"></section>
+        <section class="card" id="live"></section>
+      </div>
     </div>
   </main>
 </div>

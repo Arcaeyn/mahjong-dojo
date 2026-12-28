@@ -7,11 +7,11 @@ export const APP_STORE = 'appstore', UNNAMED = 'unnamed';
 
 // Each group keeps its color whatever is on screen.
 export const GROUPS = [
-  { id: 'tiktok', name: 'TikTok', color: 'var(--s1)' },
-  { id: 'instagram', name: 'Instagram', color: 'var(--s2)' },
+  { id: 'tiktok', name: 'TikTok', color: 'var(--tiktok)' },
+  { id: 'instagram', name: 'Instagram', color: 'var(--instagram)' },
   { id: 'website', name: 'Website', color: 'var(--s3)' },
   { id: 'creators', name: 'Creators', color: 'var(--s4)' },
-  { id: APP_STORE, name: 'App Store search', color: 'var(--s5)' },
+  { id: APP_STORE, name: 'App Store search', color: 'var(--s1)' },
   { id: 'other', name: 'Other', color: 'var(--s0)' },
 ];
 const NAMES = { tiktok: 'TikTok', instagram: 'Instagram', website: 'Website', youtube: 'YouTube', facebook: 'Facebook', waitlist: 'Old waitlist', invite: 'Old invites',
@@ -223,6 +223,30 @@ export function steps(m, page, from, to) {
     const young = s.id === 'paid' && end - m.first < 35 * DAY;
     const worth = state === 'below' && !young && b > 0 && usd > 0 ? usd * (s.bench / rate - 1) * 30 / days : null;
     return { ...s, a, b, sure, rate, state, worth, since: known ? since : 0, extra: known && extra, lost: known ? Math.max(0, a - b) : null };
+  });
+}
+
+/**
+ * Each step's rate for each channel, best first. keyOf says which channel a page belongs to ('' leaves it out).
+ * sure is false while the number is only RevenueCat's total shared out by clicks, which would give every channel the same rate.
+ */
+export function stepsBy(m, keyOf, from, to) {
+  const end = m.by === 'apple' ? Math.min(to, m.through) : to, memo = {};
+  return STEPS.map(s => {
+    const a = s.id === 'download' ? Math.max(from, m.tracked) : from, b = s.id === 'click' ? to : end, sums = {};
+    if (!(a < b) || (s.id !== 'click' && !m.ready)) return [];
+    for (const p of memo[a + '-' + b] ||= pages(m, a, b)) {
+      const id = p.page === UNNAMED ? '' : keyOf(p);
+      if (!id || (p.page === APP_STORE && s.id !== 'paid')) continue;
+      const q = sums[id] ||= { id, a: 0, b: 0, named: [0, 0] }, hit = s.id === 'click' ? Math.min(p.clicks, p.visits) : p[s.to];
+      q.a += p[s.from] || 0; q.b += hit || 0;
+      q.named[0] += (p[s.from] || 0) * (p.sure[s.from] ?? 1); q.named[1] += (hit || 0) * (s.id === 'click' ? 1 : p.sure[s.to] ?? 1);
+    }
+    return Object.values(sums).filter(q => q.a > 0).map(q => {
+      const sure = q.named[0] >= .8 * q.a && q.named[1] >= .8 * q.b;
+      return { id: q.id, a: q.a, b: q.b, sure, rate: q.b / q.a, low: range95(Math.min(q.a, q.b), q.a)[0], state: sure ? judge(Math.min(q.a, q.b), q.a, s.bench) : 'guess' };
+    // Ranked by the rate we can be sure of, so 1 buyer out of 2 doesn't come first.
+    }).sort((x, y) => y.sure - x.sure || y.low - x.low);
   });
 }
 

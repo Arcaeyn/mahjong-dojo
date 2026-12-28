@@ -3,6 +3,7 @@
 import { ENDPOINT } from '../waitlist/config.js';
 import { el, svg, fmt, hourName, midnight, dayColumns, chart } from './chart.js';
 import { pct, usd, flow, heatmap, spark, meter } from './viz.js';
+import { badge } from './logos.js';
 import * as M from './metrics.js';
 
 const $ = id => document.getElementById(id);
@@ -40,9 +41,10 @@ function take(d) {
   render();
 }
 
-async function load() {
+async function load(quiet) {
   if (DEMO) { m = M.model((await import('./demo.js')).demo()); $('app').hidden = false; $('sample').hidden = false; $('logout').hidden = true; render(); return; }
-  $('data').classList.add('loading'); $('app-msg').textContent = '';
+  if (quiet !== true) $('data').classList.add('loading');
+  $('app-msg').textContent = '';
   try {
     const d = await call({ type: 'dash' });
     take(d);
@@ -92,12 +94,11 @@ function render() {
 
   const now = (view.page && list.find(p => p.page === view.page)) || M.stats(m, view.page, from, to), steps = M.steps(m, view.page, from, to);
   renderNote();
-  renderKpis(now, list, from, to);
+  renderLead(now, list, from, to);
   renderFlow(now, list, from, to);
-  renderFunnel(now, steps);
+  renderSteps(steps, from, to);
   renderPages(list, now);
   renderMoney(from, to, now);
-  renderQuality(list, from, to);
   renderDays(from, to);
   renderHeat(from, to);
   renderLive();
@@ -112,77 +113,94 @@ function renderNote() {
   $('note').replaceChildren(el('span', {}, text), ...(m.ready ? [] : [sample]), ...(late && !old && !m.apple.error ? [] : [connectButton(old ? 'Update' : 'Connect')]));
 }
 
-function renderKpis(now, list, from, to) {
-  const end = m.ready ? Math.min(to, m.through) : to;
+/** The one big number and how it splits. */
+function renderLead(now, list, from, to) {
+  const page = view.page && now, money = isSoon(from, to) ? null : now.usd;
+  const s = page ? { cut: page.cut || 0, keep: page.keep || 0, guess: !M.isSure(page, 'usd') } : M.split(list, now.usd || 0);
+  const tilde = s.guess ? '~' : '';
+  $('total').replaceChildren(el('h2', {}, 'Revenue after Apple’s fee'), el('div', { class: 'huge' }, (page && !M.isSure(page, 'usd') ? '~' : '') + usd(money)));
+  if (money > 0) $('total').append(el('div', { class: 'keep' }, el('i', { style: `flex:${Math.max(0, s.keep)};background:var(--accent)` }), ...(s.cut > 0 ? [el('i', { style: `flex:${s.cut};background:var(--s4)` })] : [])));
+  if (money !== null) $('total').append(el('div', { class: 'keys' }, el('span', {}, el('i', { style: 'background:var(--accent)' }), 'You keep ', el('b', {}, tilde + usd(s.keep))), ...(s.cut > 0 ? [el('span', {}, el('i', { style: 'background:var(--s4)' }), `Creators ${M.CREATOR_CUT * 100}% `, el('b', {}, tilde + usd(s.cut)))] : [])));
+}
+
+const isSoon = (from, to) => m.by === 'apple' && (m.ready ? Math.min(to, m.through) : to) <= from; // "Today" before Apple has counted it
+/** What a stage's pane says: the number, how it changed and its last two weeks. */
+function stageInfo(now, key, from, to) {
+  const visit = key === 'visits' || key === 'clicks', a = from, b = visit ? Date.now() : m.ready ? Math.min(to, m.through) : to;
+  const v = (isSoon(from, to) && !visit) || (visit && view.page === M.APP_STORE) ? null : now[key];
+  const partial = view.page && (m.by === 'rc' || view.page !== M.APP_STORE) && !visit; // a single page has no trustworthy days, so no trend
+  const more = [], d = el('span', { class: 'd' });
   // Compare the same number of days: visits up to this minute, Apple's numbers up to their last day.
-  const delta = (key, a, b) => {
-    if (!view.range || now[key] === null || b <= a) return el('div', { class: 'd' });
+  if (view.range && v !== null && !partial && b > a) {
     const cur = M.stats(m, view.page, a, b)[key], was = M.stats(m, view.page, midnight(view.range * 2 - 1).getTime(), b - view.range * M.DAY)[key];
-    if (!was) return el('div', { class: 'd' });
-    const c = Math.round((cur / was - 1) * 100);
-    return el('div', { class: 'd', title: `${fmt(Math.round(was))} in the ${view.range === 1 ? 'day' : view.range + ' days'} before` }, el('span', { class: c > 0 ? 'up' : c < 0 ? 'down' : '' }, `${c > 0 ? '↑' : c < 0 ? '↓' : ''} ${Math.abs(c)}%`));
-  };
-  const soon = m.by === 'apple' && end <= from; // "Today" before Apple has counted it
-  const partial = view.page && (m.by === 'rc' || view.page !== M.APP_STORE); // a single page has no trustworthy days, so no trend
-  const tile = (name, key, visit) => {
-    const v = soon && !visit ? null : now[key];
-    return el('div', { class: 'kpi' }, el('div', { class: 'l' }, name), el('div', { class: 'v' }, v === null ? '–' : (M.isSure(now, key) ? '' : '~') + fmt(Math.round(v))), visit ? delta(key, from, Date.now()) : partial ? el('div', { class: 'd' }) : delta(key, from, end),
-      ...(v === null || (partial && !visit) || (key === 'paid' && m.by === 'rc' && m.script < 3) ? [] : [spark(M.dailies(m, view.page, key, visit ? midnight(0).getTime() : Math.min(to, m.through)))]));
-  };
-  const page = view.page && now, money = soon ? null : page ? page.usd : now.usd;
-  const s = page ? { cut: page.cut || 0, keep: page.keep || 0, guess: page.creator && !M.isSure(page, 'usd') } : M.split(list, now.usd || 0);
-  const main = el('div', { class: 'kpi main' }, el('div', { class: 'l' }, 'Revenue after Apple’s fee'), el('div', { class: 'v' }, (page && !M.isSure(page, 'usd') ? '~' : '') + usd(money)));
-  if (money !== null) {
-    if (money > 0) main.append(el('div', { class: 'keep' }, el('i', { style: `flex:${Math.max(0, s.keep)};background:var(--accent)` }), ...(s.cut > 0 ? [el('i', { style: `flex:${s.cut};background:var(--s4)` })] : [])));
-    main.append(el('div', { class: 'keys' }, el('span', {}, el('i', { style: 'background:var(--accent)' }), 'You keep ', el('b', {}, (s.guess ? '~' : '') + usd(s.keep))), el('span', {}, el('i', { style: 'background:var(--s4)' }), `Creators ${M.CREATOR_CUT * 100}% `, el('b', {}, (s.guess ? '~' : '') + usd(s.cut)))));
+    if (was) {
+      const c = Math.round((cur / was - 1) * 100);
+      d.className = 'd ' + (c > 0 ? 'up' : c < 0 ? 'down' : ''); d.textContent = `${c > 0 ? '↑' : c < 0 ? '↓' : ''} ${Math.abs(c)}%`;
+      d.title = `${fmt(Math.round(was))} in the ${view.range === 1 ? 'day' : view.range + ' days'} before`;
+    }
   }
-  $('kpis').replaceChildren(tile('Visits', 'visits', true), tile('App Store clicks', 'clicks', true), tile('Downloads', 'dl'), tile('Paid', 'paid'), main);
+  more.push(d);
+  if (v !== null && !partial && !(key === 'paid' && m.by === 'rc' && m.script < 3)) more.push(spark(M.dailies(m, view.page, key, visit ? midnight(0).getTime() : Math.min(to, m.through))));
+  return { text: v === null ? '–' : (M.isSure(now, key) ? '' : '~') + fmt(Math.round(v)), more };
 }
 
 const STAGES = [['Visits', 'visits'], ['App Store', 'clicks'], ['Downloads', 'dl'], ['Paid', 'paid']];
-function renderFlow(now, list, from, to) {
+/** The channels on screen, and which one a page belongs to. */
+function channels() {
   // Creators keep their own color by the order they were added. The sixth and later share gray.
   const mine = m.people.map(p => p.slug), slot = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
-  const byCreator = view.flow === 'creators' && !view.page && mine.length > 0;
-  const shown = list.filter(p => view.page ? p.page === view.page : byCreator ? p.creator : true);
-  const buckets = view.page ? [{ id: view.page, name: M.nameOf(view.page, m.people), color: colorOf(view.page), test: () => true }]
-    : byCreator ? [...mine.slice(0, 5).map((s, i) => ({ id: s, name: M.nameOf(s, m.people), color: slot[i], test: p => p.page === s })), { id: '', name: 'Other creators', color: 'var(--s0)', test: p => mine.indexOf(p.page) > 4 }]
-    : M.GROUPS.map(g => ({ ...g, test: p => p.group === g.id }));
-  const sources = buckets.map(b => ({ ...b, v: STAGES.map(([, k]) => { const n = shown.filter(b.test).reduce((a, p) => a + (p[k] || 0), 0); return k === 'clicks' ? Math.min(n, shown.filter(b.test).reduce((a, p) => a + p.visits, 0)) : n; }) }));
+  if (view.page) return { list: [{ id: view.page, name: M.nameOf(view.page, m.people), color: colorOf(view.page), person: mine.includes(view.page) }], of: p => p.page === view.page ? p.page : '' };
+  if (view.flow === 'creators' && mine.length) return { creators: true, of: p => !p.creator ? '' : mine.indexOf(p.page) > 4 ? 'rest' : p.page,
+    list: [...mine.slice(0, 5).map((s, i) => ({ id: s, name: M.nameOf(s, m.people), color: slot[i], person: true })), { id: 'rest', name: 'Other creators', color: 'var(--s0)' }] };
+  return { list: M.GROUPS.map(g => ({ ...g })), of: p => p.group };
+}
+
+function renderFlow(now, list, from, to) {
+  const ch = channels(), part = p => list.filter(q => ch.of(q) === p), add = (rows, k) => rows.reduce((a, p) => a + (p[k] || 0), 0);
+  const sources = ch.list.map(c => { const rows = part(c.id); return { ...c, usd: add(rows, 'usd'), guess: rows.some(p => !M.isSure(p, 'usd')), sure: STAGES.map(([, k], i) => i < 2 || rows.reduce((a, p) => a + (p[k] || 0) * (p.sure[k] ?? 1), 0) >= .8 * add(rows, k)), v: STAGES.map(([, k]) => k === 'clicks' ? Math.min(add(rows, k), add(rows, 'visits')) : add(rows, k)) }; });
   const stages = STAGES.map(([name, k], i) => {
     const value = i < 2 || (m.ready && now[k] !== null) ? Math.round(sources.reduce((a, s) => a + s.v[i], 0)) : null;
-    // People who came from App Store search join at Downloads, so they aren't part of the people lost before it.
-    const lost = i && value !== null ? sources.reduce((a, s) => a + Math.max(0, s.v[i - 1] - s.v[i]), 0) : 0;
-    return { name, value, lost: Math.round(lost) };
+    return { name, value, ...(ch.creators ? { text: value === null ? '–' : (list.filter(ch.of).every(p => M.isSure(p, k)) ? '' : '~') + fmt(value) } : stageInfo(now, k, from, to)) };
   });
   // Gray is usually just people who didn't come from a link.
   const other = sources.find(s => s.id === 'other');
-  if (other && shown.filter(p => p.group === 'other' && STAGES.some(([, k]) => p[k] > 0)).every(p => p.page === M.UNNAMED)) other.name = M.nameOf(M.UNNAMED, m.people);
+  if (other && part('other').filter(p => STAGES.some(([, k]) => p[k] > 0)).every(p => p.page === M.UNNAMED)) other.name = M.nameOf(M.UNNAMED, m.people);
   const used = sources.filter(s => s.v.some(n => n > 0));
-  $('flow').replaceChildren(card('From visit to payment', ...(m.people.length && !view.page ? [seg('flow', [['all', 'All pages'], ['creators', 'Creators']])] : [])));
+  // The channel doing best is the one bringing the most money, or the most clicks until Apple can tell whose money it is.
+  const rivals = used.filter(s => s.v[0] > 0 && s.id !== 'other'), rich = m.store.length > 0 && rivals.some(s => s.usd > 0), best = rivals.length > 1 ? rivals.reduce((a, s) => (rich ? s.usd > a.usd : s.v[1] > a.v[1]) ? s : a) : null;
+  $('flow').replaceChildren(el('div', { class: 'flowbar' }, el('h2', {}, view.page ? M.nameOf(view.page, m.people) : ch.creators ? 'Creators' : 'Channels'),
+    ...(best ? [el('span', { class: 'top-one' }, badge(best, 24), `${best.name}: most ${rich ? 'revenue' : 'clicks'}, `, el('b', {}, rich ? (best.guess ? '~' : '') + usd(best.usd) : fmt(best.v[1])))] : []), el('span', { class: 'grow' }),
+    ...(m.people.length && !view.page ? [seg('flow', [['all', 'All channels'], ['creators', 'Creators']])] : [])));
   if (!used.length) { $('flow').append(empty('No visits yet')); return; }
-  $('flow').append(el('div', { class: 'legend' }, ...used.map(s => el('span', {}, el('i', { style: `background:${s.color}` }), s.name))));
-  flow($('flow'), { stages, sources, onPick: id => { if (id === 'creators') { view.flow = 'creators'; render(); } else if (view.page) pick(view.page); else if (list.some(p => p.page === id)) pick(id); } });
+  flow($('flow'), { stages, sources, best: best?.id, onPick: id => { if (id === 'creators') { view.flow = 'creators'; render(); } else if (view.page) pick(view.page); else if (list.some(p => p.page === id)) pick(id); } });
 }
 
 const STATE = { below: 'Below typical', above: 'Above typical', par: 'On par', early: 'Too early', guess: 'Estimate', plain: '', none: '' };
 const shortDay = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
-/** Visits to paid, top to bottom, with the share that makes it through each step. */
-function renderFunnel(now, steps) {
-  const fix = M.worst(steps), search = view.page === M.APP_STORE;
-  const bars = STAGES.map(([name, k]) => ({ name, k, n: search && (k === 'visits' || k === 'clicks') ? null : now[k] })), max = Math.max(1, ...bars.map(b => b.n || 0));
-  const bar = b => el('div', { class: 'stage' }, el('div', { class: 'r' }, el('span', {}, b.name), el('b', {}, b.n === null ? '–' : (M.isSure(now, b.k) ? '' : '~') + fmt(Math.round(b.n)))),
-    el('div', { class: 'track' }, el('i', { style: `width:${b.n ? Math.max(1.2, 100 * b.n / max) : 0}%` })));
-  const step = s => {
-    const tilde = s.sure ? '' : '~', rate = s.rate === null ? 'No data yet' : s.rate > 1 ? 'Over 100%' : tilde + pct(s.rate);
-    const row = el('div', { class: 'step ' + s.state },
-      el('div', { class: 'r' }, el('b', {}, rate), ...(STATE[s.state] ? [el('span', { class: 'chip ' + s.state }, s === fix ? 'Fix first' : STATE[s.state])] : []), el('span', { class: 'grow' }),
-        s.bench ? el('a', { href: s.source, target: '_blank', rel: 'noopener', title: s.who }, `Typical ${pct(s.bench)}`) : el('span', { class: 'dim', title: 'Nobody publishes a typical rate for this step' }, 'No typical rate')));
-    if (s.rate !== null && (s.since || s.extra)) row.append(el('p', { class: 'dim' }, [s.since && `${tilde}${fmt(Math.round(s.b))} downloads from ${fmt(Math.round(s.a))} clicks since ${shortDay(s.since)}, when links were first counted.`, s.extra && 'Includes App Store search.'].filter(Boolean).join(' ')));
-    if (s.state === 'below' || (s.id === 'click' && s.rate !== null && s.a >= 50 && s.rate < .6)) row.append(el('p', {}, s.fix + ' ', ...(s.worth >= 1 ? [el('b', { title: 'If this step reached the typical rate and the rest stayed the same' }, `+${usd(Math.round(s.worth))} a month`)] : [])));
-    return row;
-  };
-  $('drops').replaceChildren(card('Funnel'), el('div', { class: 'funnel' }, ...bars.flatMap((b, i) => i ? [step(steps[i - 1]), bar(b)] : [bar(b)])));
+/** Each step between two stages: its rate, how each channel does, and what to fix. */
+function renderSteps(steps, from, to) {
+  const ch = channels(), by = M.stepsBy(m, ch.of, from, to);
+  // Creators on screen: the big rates are theirs too, not everyone's.
+  if (ch.creators) steps = steps.map((s, i) => {
+    const a = by[i].reduce((n, r) => n + r.a, 0), b = by[i].reduce((n, r) => n + r.b, 0), sure = by[i].filter(r => r.sure).reduce((n, r) => n + r.a, 0) >= .8 * a;
+    return { ...s, a, b, sure, rate: a ? b / a : null, state: !a ? 'none' : sure ? M.judge(Math.min(a, b), a, s.bench) : 'guess', lost: a ? Math.max(0, a - b) : null, worth: null, extra: false };
+  });
+  const fix = M.worst(steps);
+  $('steps').replaceChildren(...steps.map((s, i) => {
+    const rate = s.rate === null ? '–' : s.rate > 1 ? 'Over 100%' : (s.sure ? '' : '~') + pct(s.rate), rows = by[i], known = rows.filter(r => r.sure);
+    const box = el('div', { class: 'card step ' + s.state }, el('div', { class: 'top' }, el('h2', {}, `${STAGES[i][0]} → ${STAGES[i + 1][0]}`), ...(STATE[s.state] ? [el('span', { class: 'chip ' + s.state }, s === fix ? 'Fix first' : STATE[s.state])] : [])),
+      el('div', { class: 'r' }, el('b', {}, rate), ...(s.bench ? [el('a', { href: s.source, target: '_blank', rel: 'noopener', title: s.who }, `Typical ${pct(s.bench)}`)] : []), el('span', { class: 'grow' }), ...(s.lost ? [el('span', { class: 'dim' }, `${fmt(Math.round(s.lost))} left`)] : [])));
+    if (known.length) {
+      const max = Math.max(s.bench || 0, ...known.map(r => Math.min(1, r.rate)), .001), full = Math.min(1, max * 1.05);
+      box.append(el('div', { class: 'by' }, ...rows.map(r => {
+        const c = ch.list.find(c => c.id === r.id), m = meter(r.sure ? Math.min(1, r.rate) : 0, s.bench, { max: full }); m.style.setProperty('--c', r.state === 'early' ? 'var(--s0)' : c.color);
+        return el('div', { class: 'q', title: r.sure ? `${fmt(Math.round(r.b))} of ${fmt(Math.round(r.a))}${r.state === 'early' ? '. Too early to tell.' : ''}` : 'Apple hides groups under 5 people' }, badge(c, 24), el('span', {}, c.name), m, el('b', {}, r.sure ? pct(Math.min(1, r.rate)) : '–'));
+      })));
+    } else if (s.id !== 'click' && rows.length) box.append(el('div', { class: 'wait' }, el('span', {}, m.apple.on ? m.store.length ? 'Too few people for Apple to name channels yet.' : 'Channels appear with Apple’s first report.' : 'Connect Apple to compare channels.'), ...(m.apple.on || DEMO ? [] : [connectButton()])));
+    if (s.rate !== null && (s.since || s.extra)) box.append(el('p', { class: 'dim' }, [s.since && `Since ${shortDay(s.since)}, when links were first counted.`, s.extra && 'Includes App Store search.'].filter(Boolean).join(' ')));
+    if (s.state === 'below' || (s.id === 'click' && s.rate !== null && s.a >= 50 && s.rate < .6)) box.append(el('p', {}, s.fix + ' ', ...(s.worth >= 1 ? [el('b', { title: 'If this step reached the typical rate and the rest stayed the same' }, `+${usd(Math.round(s.worth))} a month`)] : [])));
+    return box;
+  }));
 }
 
 const COLUMNS = [['visits', 'Visits'], ['clicks', 'Clicks'], ['dl', 'Downloads'], ['paid', 'Paid'], ['rate', 'Paid rate'], ['usd', 'Revenue'], ['cut', 'Creator’s half'], ['keep', 'You keep']];
@@ -235,20 +253,6 @@ function renderMoney(from, to, now) {
   const d = dayColumns(rows, span());
   d.cols.forEach(c => { if (c.v.usd < 0) c.v.usd = 0; });
   chart($('money'), { ...d, title: 'Revenue', groups: [{ id: 'usd', name: 'Revenue', color: 'var(--accent)' }], what: 'revenue', legend: false, show: n => '$' + fmt(Math.round(n)) });
-}
-
-function renderQuality(list, from, to) {
-  const all = m.ready && !view.page ? [{ ...M.stats(m, '', from, to), name: 'Everyone' }, ...list] : list;
-  const rows = all.filter(p => p.dl >= 1 && p.page !== M.UNNAMED && M.isSure(p, 'paid') && M.isSure(p, 'dl') && (!view.page || p.page === view.page)).map(p => ({ ...p, r: Math.min(1, p.paid / p.dl), sure: M.range95(p.paid, p.dl), state: M.judge(p.paid, p.dl, M.PAID_BENCH.bench) }))
-    // Ranked by the rate we can be sure of, so 1 buyer out of 2 doesn't come first. "Everyone" stays on top to compare with.
-    .sort((a, b) => !b.page - !a.page || b.sure[0] - a.sure[0]).slice(0, 8);
-  const b = M.PAID_BENCH;
-  $('quality').replaceChildren(card('Who pays', el('a', { class: 'sub', style: 'margin:0', href: b.source, target: '_blank', rel: 'noopener', title: b.who }, `Typical ${pct(b.bench)}`)));
-  if (!rows.length) { $('quality').append(m.ready ? empty('Too few buyers to tell yet') : el('div', { class: 'empty' }, connectButton())); return; }
-  const max = Math.max(b.bench, ...rows.map(p => p.r)) * 1.05;
-  $('quality').append(...rows.map(p => el('div', { class: 'q', title: `${fmt(Math.round(p.paid))} paid of ${fmt(Math.round(p.dl))} downloads${p.state === 'early' ? '. Too early to tell.' : ''}` }, el('span', {}, p.name), meter(p.r, b.bench, { max, tone: p.state === 'early' ? 'early' : '' }), el('b', {}, pct(p.r)))),
-    ...(rows.some(p => p.state === 'early') ? [el('p', { class: 'msg' }, 'Gray: too early to tell')] : []),
-    ...(!view.page && list.some(p => p.dl >= 1 && p.clicks && !M.isSure(p, 'paid')) ? [el('p', { class: 'msg' }, 'Pages join once Apple’s reports name enough of their buyers')] : []));
 }
 
 function renderDays(from, to) {
@@ -372,6 +376,11 @@ $('new-link').addEventListener('submit', async e => {
   } catch (err) { say(err.message, 'bad'); }
   b.disabled = false;
 });
+
+// New numbers every 5 minutes while the page is open, unless something is being typed.
+setInterval(() => { if (!DEMO && m && !document.hidden && !$('app').hidden && !document.querySelector('dialog[open]') && document.activeElement?.tagName !== 'INPUT') load(true); }, 5 * 60 * 1000);
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (m && !$('app').hidden) render(); }); // the light is drawn for one or the other
 
 let width = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== width && m && !$('app').hidden) { width = innerWidth; render(); } });

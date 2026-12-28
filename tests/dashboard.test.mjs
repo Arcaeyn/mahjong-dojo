@@ -154,3 +154,27 @@ test('works with the script that’s live today', () => {
   assert.equal(s[0].rate, 1 / 3);
   assert.deepEqual(s.slice(1).map(x => x.state), ['none', 'none']);
 });
+
+test('every link carries its own Apple campaign, and that campaign comes back to the same page', async () => {
+  const { appStoreLink } = await import('../waitlist/appstore.js');
+  const people = [{ slug: 'sarah', name: 'Sarah' }, { slug: 'mei', name: 'Mei' }], seen = new Set();
+  for (const page of ['tiktok', 'instagram', 'youtube', 'facebook', 'website', 'sarah', 'mei']) {
+    const q = new URL(appStoreLink(page)).searchParams;
+    assert.ok(q.get('pt'), 'has the provider token');
+    seen.add(q.get('ct'));
+    assert.equal(M.pageOf(q.get('ct'), people), page);
+  }
+  assert.equal(seen.size, 7);
+});
+
+test('channels only get a rate of their own once Apple names them', () => {
+  const now = Date.now(), d = demo(now), of = p => p.group;
+  const [click, download, paid] = M.stepsBy(M.model(d, now), of, now - 90 * M.DAY, now + M.DAY);
+  assert.equal(click.length, 4);
+  assert.ok(download.filter(r => r.sure).length >= 3);
+  assert.ok(new Set(download.filter(r => r.sure).map(r => r.rate.toFixed(3))).size > 1);
+  assert.ok(paid.some(r => r.id === M.APP_STORE) && !download.some(r => r.id === M.APP_STORE));
+  const before = M.stepsBy(M.model({ ...d, apple: { on: true, rows: [] } }, now), of, now - 90 * M.DAY, now + M.DAY);
+  assert.ok(before[0].every(r => r.sure));
+  assert.ok(before[1].length && before[1].every(r => !r.sure) && before[2].every(r => !r.sure));
+});
