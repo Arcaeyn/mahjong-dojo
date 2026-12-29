@@ -29,7 +29,7 @@ class Sheet {
 
 /** opts.http(url, options) answers { code, body } for Apple's and RevenueCat's servers. */
 export function google({ http, password = 'test' }) {
-  const sheets = { Dashboard: new Sheet() }, props = {}, triggers = [], cache = {};
+  const sheets = { Dashboard: new Sheet() }, props = {}, triggers = [], cache = {}, mail = [];
   sheets.Dashboard.appendRow(['Dashboard password', password]);
   const response = ({ code = 200, body = {} }) => ({
     getResponseCode: () => code, getContentText: () => typeof body === 'string' ? body : JSON.stringify(body), getBlob: () => ({ setContentType: () => body }),
@@ -45,6 +45,8 @@ export function google({ http, password = 'test' }) {
       newTrigger: f => { const t = { getHandlerFunction: () => f, timeBased: () => t, everyDays: () => t, atHour: () => t, create: () => triggers.push(t) }; return t; } },
     ContentService: { MimeType: {}, createTextOutput: s => ({ setMimeType: () => s }) },
     Logger: { log() {} },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
+    MailApp: { sendEmail: m => { if (mail.broken) throw new Error('quota'); mail.push(m); } },
     UrlFetchApp: { fetch: (url, o = {}) => response(http(url, o)) },
     Utilities: {
       DigestAlgorithm: { SHA_256: 1 }, getUuid: randomUUID, computeDigest: (_, x) => signed(createHash('sha256').update(buffer(x)).digest()),
@@ -56,7 +58,7 @@ export function google({ http, password = 'test' }) {
   vm.createContext(world);
   vm.runInContext(readFileSync(new URL('../waitlist/apps-script.gs', import.meta.url), 'utf8'), world);
   const post = body => JSON.parse(world.doPost({ postData: { contents: JSON.stringify(body) } }));
-  return { world, sheets, props, triggers, post, owner: body => post({ password, ...body }) };
+  return { world, sheets, props, triggers, mail, post, owner: body => post({ password, ...body }) };
 }
 
 export function appleKey() {

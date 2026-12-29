@@ -209,6 +209,44 @@ function doGet(e) {
 // { type: 'link', password, slug, name } to make a link, and { type: 'downloads', password, slug, value } to save a download count.
 // { type: 'connect', password, service, ... } saves the Apple or RevenueCat key, and { type: 'sync', password } fetches Apple's new reports.
 // A creator's page sends { type: 'creator', key }.
+// Feedback from the app (Settings > Send feedback): saved to the "App feedback" tab, then emailed to you.
+// Gmail lets a script send about 100 emails a day, so past FEEDBACK_EMAILS in a day it only goes to the tab.
+const FEEDBACK_SHEET = 'App feedback', FEEDBACK_EMAILS = 60, FEEDBACK_ROWS = 500;
+function feedback_(v) {
+  const message = String(v.message || '').trim().slice(0, 3000);
+  if (!message) return { ok: false, error: 'empty' };
+  const kind = v.kind === 'idea' ? 'Idea' : 'Something is wrong';
+  const reply = String(v.replyTo || '').trim().slice(0, 200), replyTo = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(reply) ? reply : '';
+  const app = String(v.app || '').slice(0, 20), ios = String(v.ios || '').slice(0, 20);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  let today = 0;
+  try {
+    // Count today's messages, so nobody can flood the sheet or your inbox.
+    const p = props_(), day = new Date().toISOString().slice(0, 10), was = String(p.getProperty('feedbackToday') || '').split('|');
+    today = (was[0] === day ? Number(was[1]) || 0 : 0) + 1;
+    if (today > FEEDBACK_ROWS) return { ok: false, error: 'busy' };
+    p.setProperty('feedbackToday', day + '|' + today);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(FEEDBACK_SHEET);
+    if (!sh) { sh = ss.insertSheet(FEEDBACK_SHEET); sh.appendRow(['Time', 'Type', 'Message', 'Reply to', 'App version', 'iOS']); sh.setFrozenRows(1); }
+    sh.appendRow([new Date(), kind, clean_(message, 3000), clean_(replyTo, 200), "'" + app, "'" + ios]);
+  } finally {
+    lock.releaseLock();
+  }
+  // It's saved, so the player gets a thank-you even if the email can't go out.
+  if (today <= FEEDBACK_EMAILS) try { mailFeedback_(kind, message, replyTo, app, ios); } catch (err) { Logger.log(err); }
+  return { ok: true };
+}
+function mailFeedback_(kind, message, replyTo, app, ios) {
+  const mail = { to: Session.getEffectiveUser().getEmail(), name: 'Mahjong Dojo', subject: 'Mahjong Dojo feedback: ' + kind,
+    body: message + '\n\n--\n' + (replyTo ? 'Reply to: ' + replyTo : 'No reply address given.') + '\nApp ' + app + ', iOS ' + ios };
+  if (replyTo) mail.replyTo = replyTo;
+  MailApp.sendEmail(mail);
+}
+// Run this once from the editor: Google asks for permission to send email, then a test lands in your inbox.
+function testFeedbackEmail() { mailFeedback_('Test', 'Feedback from the app will arrive like this.', '', '1.3', '18'); }
+
 function doPost(e) {
   let v = {};
   try { v = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { v = {}; }
@@ -221,6 +259,7 @@ function doPost(e) {
     return json_({ ok: true });
   }
   if (v.type === 'creator') return json_(creatorPage_(v.key));
+  if (v.type === 'feedback') return json_(feedback_(v));
   const OWNER = { dash: dashboard_, link: () => addLink_(v.slug, v.name), downloads: () => setDownloads_(v.slug, v.value),
     connect: () => connect_(v), sync: () => { syncApple(); return dashboard_(); } };
   if (Object.prototype.hasOwnProperty.call(OWNER, v.type)) {
