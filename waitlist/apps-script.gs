@@ -218,6 +218,9 @@ function feedback_(v) {
   const kind = v.kind === 'idea' ? 'Idea' : 'Something is wrong';
   const reply = String(v.replyTo || '').trim().slice(0, 200), replyTo = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(reply) ? reply : '';
   const app = String(v.app || '').slice(0, 20), ios = String(v.ios || '').slice(0, 20);
+  // The same message again (a double send, or junk on repeat): it's already saved.
+  const cache = CacheService.getScriptCache(), key = 'fb' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, kind + message + reply).join('').slice(0, 200);
+  if (cache.get(key)) return { ok: true };
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   let today = 0;
@@ -230,10 +233,11 @@ function feedback_(v) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sh = ss.getSheetByName(FEEDBACK_SHEET);
     if (!sh) { sh = ss.insertSheet(FEEDBACK_SHEET); sh.appendRow(['Time', 'Type', 'Message', 'Reply to', 'App version', 'iOS']); sh.setFrozenRows(1); }
-    sh.appendRow([new Date(), kind, clean_(message, 3000), clean_(replyTo, 200), "'" + app, "'" + ios]);
+    sh.appendRow([new Date(), kind, clean_(message, 3000), clean_(reply, 200), "'" + app, "'" + ios]);
   } finally {
     lock.releaseLock();
   }
+  cache.put(key, '1', 21600);
   // It's saved, so the player gets a thank-you even if the email can't go out.
   if (today <= FEEDBACK_EMAILS) try { mailFeedback_(kind, message, replyTo, app, ios); } catch (err) { Logger.log(err); }
   return { ok: true };
