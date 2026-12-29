@@ -22,6 +22,7 @@ export const OWN_LINKS = { tiktok: '/tt', instagram: '/ig', website: '', youtube
 // Where each step's typical rate comes from. "Education" is the app's App Store category.
 const RC = 'https://www.revenuecat.com/state-of-subscription-apps';
 export const PAID_BENCH = { bench: .031, who: 'Education median on iPhone, within 35 days of the download', source: RC };
+export const TRIAL_BENCH = { bench: .24, who: 'Yearly plans with a trial of 4 days or less, all apps', source: 'https://www.revenuecat.com/blog/growth/free-trial-length' };
 export const STEPS = [
   { id: 'click', from: 'visits', to: 'clicks', name: 'Visit → App Store', fix: 'Make “Open in browser” the main step on the TikTok page.' },
   { id: 'download', from: 'clicks', to: 'dl', name: 'App Store → Download', bench: .168, who: 'Education average, US', source: 'https://adapty.io/blog/app-store-conversion-rate/', fix: 'Test the first three screenshots and the icon.' },
@@ -176,6 +177,24 @@ export const isSure = (p, k) => (p.sure?.[k] ?? 1) >= .8;
 export function beforeFee(m, from, to) {
   const paid = sumOf(m.days, 'gross', from, to), left = sumOf(m.days, 'usd', from, to);
   return paid > 0 && left > 0 && paid >= left ? { ratio: paid / left, sure: true } : { ratio: 1 / (1 - APPLE_FEE), sure: false };
+}
+
+/**
+ * How people start and what comes of it: the free trial, or paying right away for one of the plans. For the whole app, from RevenueCat.
+ * Trials are counted on the day they started, with what has become of them since, so trials = kept + ended + pending.
+ * null when RevenueCat or the script can't tell. Trials or plans alone can be missing too (trial: null, or a single path called "direct").
+ */
+export function plans(m, from, to) {
+  if (m.by !== 'rc' || m.script < 5) return null;
+  const get = k => sumOf(m.days, k, from, to), has = k => (m.rc.has || []).includes(k), direct = get('direct');
+  const paths = has('plans') ? ['yearly', 'offer', 'weekly'].map(id => ({ id, n: get('direct_' + id), usd: get('usd_' + id) })) : [];
+  const rest = direct - paths.reduce((a, p) => a + p.n, 0);
+  if (!paths.length || rest > 0) paths.push({ id: paths.length ? 'rest' : 'direct', n: Math.max(0, rest), usd: null });
+  const trial = has('trials') ? { n: get('kept') + get('ended') + get('pending'), kept: get('kept'), ended: get('ended'), pending: get('pending') } : null;
+  const now = paths.reduce((a, p) => a + p.n, 0), dl = totalOf(m, 'dl', from, to), done = trial ? trial.kept + trial.ended : 0;
+  // Only trials that are over say how many people pay. The ones still running could go either way.
+  if (trial) Object.assign(trial, { done, rate: done ? trial.kept / done : null, state: judge(trial.kept, done, TRIAL_BENCH.bench) });
+  return { dl, paths, trial, picked: now + (trial?.n || 0), paid: now + (trial?.kept || 0) };
 }
 
 /** What creators are owed in total, and what's left. */

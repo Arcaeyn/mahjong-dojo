@@ -119,6 +119,41 @@ export function moneyFlow(box, { before, after, ends }) {
   power(plot, { W, H, sources: light, wave: 18 });
 }
 
+/**
+ * From picking a plan to paying: one bar on the left, a row for each way in, and what came of it on the right. Nothing crosses when the
+ * way in that splits up (the trial) is last. start is { name, text }, paths are { id, name, short, text, title, color, parts: [{ to, n }] }, ends are { id, name, text, title }.
+ */
+export function planFlow(box, { start, paths, ends }) {
+  const plot = el('div', { class: 'plot flow plans' });
+  box.append(plot);
+  const W = plot.clientWidth || 900, small = W < 640, label = small ? 76 : 148, head = 44, gap = small ? 14 : 18, node = 4, x1 = Math.round((W - label) / 2), x2 = W - label;
+  const k = (small ? 90 : 120) / Math.max(1, paths.reduce((a, p) => a + p.parts.reduce((b, q) => b + q.n, 0), 0)), tall = n => n > 0 ? Math.max(2.5, n * k) : 0;
+  const strands = paths.flatMap(p => p.parts.filter(q => q.n > 0).map(q => ({ id: `${p.id}-${q.to}`, from: p.id, to: q.to, color: q.color || p.color, faint: q.faint, h: tall(q.n) })));
+  const thick = test => strands.filter(test).reduce((a, s) => a + s.h, 0);
+  const stack = list => list.reduce((a, r) => a + head + Math.max(4, r.h) + gap, -gap);
+  const rows = paths.map(p => ({ ...p, h: thick(s => s.from === p.id) })), outs = ends.map(e => ({ ...e, h: thick(s => s.to === e.id) })), all = thick(() => true);
+  const H = Math.max(stack(rows), stack(outs), head + all) + 8;
+  const place = list => { let y = (H - 8 - stack(list)) / 2; for (const r of list) { r.y = y + head; r.fill = r.y; y += head + Math.max(4, r.h) + gap; } };
+  place(rows); place(outs);
+  const first = (H - 8 - head - all) / 2 + head;
+  plot.style.height = `${H}px`;
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': [start, ...paths, ...ends].map(e => `${e.name}: ${e.text}`).join(', ') });
+  const bar = (x, y, h, fill) => s.append(svg('rect', { x, y, width: node, height: h, rx: Math.min(2, h / 2), fill }));
+  let y0 = first;
+  const light = strands.map((t, i) => {
+    const row = rows.find(r => r.id === t.from), out = outs.find(o => o.id === t.to), a = y0, b = row.fill, c = out.fill;
+    y0 += t.h; row.fill += t.h; out.fill += t.h;
+    bar(0, a, t.h, t.color); bar(x1, b, t.h, t.color); bar(x2, c, t.h, t.color);
+    const seg = (xa, ya, xb, yb) => ({ x0: xa, y0: ya, h0: t.h, x1: xb, y1: yb, h1: t.h, sure: !t.faint });
+    // Level under each label, so the light never runs through the words.
+    return { id: t.id, color: t.color, best: i === 0, x: 0, segs: [seg(node, a, label, a), seg(label, a, x1, b), seg(x1 + node, b, x1 + label, b), seg(x1 + label, b, x2, c), seg(x2 + node, c, W, c)], stops: [{ x: x1 + 2, y: b, h: t.h }, { x: x2 + 2, y: c, h: t.h }] };
+  });
+  for (const r of [...rows, ...outs]) if (!r.h) bar(rows.includes(r) ? x1 : x2, r.y, 4, 'var(--axis)');
+  const say = (e, x, y) => el('div', { class: 'leg end' + (e.text === '0' ? ' none' : ''), style: `left:${x}px;top:${y - head}px`, ...(e.title ? { title: e.title } : {}) }, el('span', {}, small && e.short || e.name), el('b', {}, e.text, ...(e.share && !small ? [el('small', {}, e.share)] : [])));
+  plot.append(s, say(start, 0, first), ...rows.map(r => say(r, x1, r.y)), ...outs.map(o => say(o, x2, o.y)));
+  if (light.length) power(plot, { W, H, sources: light, wave: 14 });
+}
+
 /** One month of days, darker to brighter by money, from the month's worst day to its best. days is { 1: 12.5, ... }, last is the last day that has happened. */
 export function monthMap(box, { year, month, days, last }) {
   const first = new Date(year, month, 1).getDay(), count = new Date(year, month + 1, 0).getDate(), sold = Object.values(days).filter(n => n > 0), max = Math.max(1, ...sold), low = sold.length > 3 ? Math.min(...sold) * .9 : 0;

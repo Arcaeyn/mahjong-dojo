@@ -124,7 +124,7 @@ The keys are kept in the script's properties, not in the sheet or the website, a
 **How the numbers work**
 
 - Revenue is what's left after Apple's fee and taxes. Creators get half of that (`CREATOR_CUT` in `links/metrics.js`).
-- **Before Apple's fee** is RevenueCat's own revenue number, and **after** is its proceeds (tax is taken out there too). With a script older than version 4, before is worked out from Apple's 15% small business rate and marked `~`.
+- **Before Apple's fee** is RevenueCat's own revenue number, and **after** is its proceeds (tax is taken out there too). With a script older than version 4 (trials and plans need version 5), before is worked out from Apple's 15% small business rate and marked `~`.
 - **ARR** is MRR times 12.
 - **Paid** is people paying for the first time: trial conversions, intro offers and direct subscriptions in RevenueCat's Paid Subscriptions chart. Since launch, it's never less than today's subscribers.
 - App Store → Download only compares days when links were counted. Without Apple's reports it includes people from App Store search, so it can go over 100%.
@@ -132,7 +132,9 @@ The keys are kept in the script's properties, not in the sheet or the website, a
 - Apple only names a link where it brought 5 or more people, and adds a little noise. The total for all links is complete, so the missing part is shared out: downloads by App Store clicks, and payments and revenue by downloads. Those numbers have a `~`.
 - A page is ranked under **Who pays**, or called a problem in the **Funnel**, only when Apple named at least 80% of its number.
 - **Fix first** is the step furthest under its typical rate, when the gap is too big to be chance (95%). The typical rates and their sources are at the top of `links/metrics.js`. Nobody publishes one for Visit → App Store.
-- There's no free trial, so the dashboard goes straight from download to paid. A free month from a code counts as paid once it renews at a price.
+- **Trials and plans** is RevenueCat's own count for the whole app, not split by page. There are four ways in: the free trial (3 days, then yearly), yearly at full price, yearly at 50% off and weekly. Both price test arms count as the same plan.
+- Trials are counted on the day they started. **Trial → paid** only looks at trials that are over, so new ones don't pull it down. RevenueCat may count a free month from a code as a trial.
+- Paid in **Trials and plans** follows the people who picked a plan in the dates shown. The Paid number in the funnel counts payments made in those dates, so the two can differ by a few days of trials.
 
 **Creators.** Links are listed in the **Links** tab. Delete a row to take one off the dashboard (its address still opens the App Store).
 Each creator also has a private page, `mahjongdojo.app/creator#KEY`, with only their own visits, clicks and downloads. It never shows revenue. Clear the key to replace it with a new one.

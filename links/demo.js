@@ -49,11 +49,21 @@ export function demo(now = Date.now()) {
   for (const [k, n] of Object.entries(sums)) { const [level, , day, , metric] = k.split('|'); if (level === 'all') (live[day] ||= {})[metric] = Math.round(((live[day]?.[metric] || 0) + n) * 100) / 100; }
   for (const v of Object.values(live)) if (v.usd) v.gross = Math.round(v.usd / .85 * 100) / 100;
   for (const ago of [1, 0]) { const d = new Date(now), last = new Date(now); d.setDate(d.getDate() - ago); last.setDate(last.getDate() - 2 - ago); const v = live[key(last)] || {}, part = ago ? 1 : .6; live[key(d)] = { dl: Math.round((v.dl || 0) * part), paid: Math.round((v.paid || 0) * part), usd: Math.round((v.usd || 0) * part * 100) / 100, gross: Math.round((v.usd || 0) / .85 * part * 100) / 100 }; }
+  // Trials take 3 days, so a day's trial conversions belong to trials from 3 days before. Everyone else paid right away.
+  const order = Object.keys(live).sort();
+  order.forEach((day, i) => {
+    const v = live[day], converted = Math.round((v.paid || 0) * .55), direct = (v.paid || 0) - converted, weekly = Math.round(direct * .3), offer = Math.round(direct * .4);
+    Object.assign(v, { direct, direct_weekly: weekly, direct_offer: offer, direct_yearly: direct - weekly - offer });
+    v.usd_weekly = Math.min(v.usd || 0, weekly * 3.4); v.usd_offer = Math.min((v.usd || 0) - v.usd_weekly, offer * 21.2); v.usd_yearly = (v.usd || 0) - v.usd_weekly - v.usd_offer;
+    if (i >= 3) Object.assign(live[order[i - 3]], { kept: converted, ended: Math.round(converted * 1.9) });
+    if (i >= order.length - 3) v.pending = Math.round((v.dl || 0) * .035);
+  });
+  for (const v of Object.values(live)) v.trials = (v.kept || 0) + (v.ended || 0) + (v.pending || 0);
   return {
-    ok: true, v: 4, visits,
+    ok: true, v: 5, visits,
     links: Object.entries(names).map(([slug, name]) => ({ slug, name, key: 'sample'.padEnd(32, '0'), added: now - 90 * 24 * H, downloads: null, updated: null })),
     apple: { on: true, synced: now - 3 * H, error: '', rows },
-    rc: { on: true, error: '', at: now, days: Object.entries(live).sort(), now: { mrr: 1284, active_subscriptions: 512, new_customers: 7388 },
+    rc: { on: true, error: '', at: now, has: ['trials', 'plans'], days: Object.entries(live).sort(), now: { mrr: 1284, active_subscriptions: 512, new_customers: 7388 },
       ranks: [{ name: 'Conversion to paying', bucket: '20-30', sure: true, category: 'education' }] },
   };
 }

@@ -91,9 +91,37 @@ function young() {
 
 test('RevenueCat: everyone who paid counts, not only trial conversions', () => {
   const { d, now, from, week, to } = young(), m = M.model(d, now);
-  assert.equal(d.v, 4); assert.equal(m.by, 'rc');
+  assert.equal(d.v, 5); assert.equal(m.by, 'rc');
   assert.deepEqual([M.stats(m, '', from, to).dl, M.stats(m, '', from, to).paid], [960, 9]);
   assert.equal(M.stats(m, '', week, to).paid, 6);
+});
+
+test('trials and plans: every way in, and what became of the trials', () => {
+  const { d, now, from, week, to } = young(), m = M.model(d, now), p = M.plans(m, from, to);
+  assert.equal(d.rc.error, ''); assert.deepEqual(d.rc.has, ['trials', 'plans']);
+  assert.deepEqual(p.paths.map(q => [q.id, q.n, q.usd]), [['yearly', 3, 30], ['offer', 2, 20], ['weekly', 1, 10]]); // the price test's twin counts as yearly
+  assert.deepEqual([p.trial.n, p.trial.kept, p.trial.ended, p.trial.pending], [10, 3, 4, 3]);
+  assert.equal(p.trial.rate, 3 / 7); // running trials don't pull it down
+  assert.deepEqual([p.dl, p.picked, p.paid], [960, 16, 9]);
+  const short = M.plans(m, week, to);
+  assert.deepEqual([short.trial.n, short.trial.kept, short.picked], [6, 2, 9]);
+});
+
+test('trials and plans: parts RevenueCat can’t tell are left out, not shown as zero', () => {
+  const { d, now, from, to } = young(), get = has => M.plans(M.model({ ...d, rc: { ...d.rc, has } }, now), from, to);
+  assert.deepEqual(get(['trials']).paths, [{ id: 'direct', n: 6, usd: null }]);
+  assert.equal(get(['plans']).trial, null);
+  assert.equal(M.plans(M.model({ ...d, v: 4 }, now), from, to), null);
+  // A failing trial chart says so, and everything else still works.
+  const rc = revenueCat({ now }), g = google({ http: url => /trial_conversion_rate/.test(url) ? { body: { measures: [{ display_name: 'Rate' }], values: [] } } : rc(url) });
+  const broken = g.owner({ type: 'connect', service: 'revenuecat', key: 'sk_test' }).rc;
+  assert.match(broken.error, /trial chart.*Rate/); assert.deepEqual(broken.has, ['plans']); assert.equal(M.plans(M.model({ ...d, rc: broken }, now), from, to).picked, 6);
+});
+
+test('sample numbers: trials and plans add up', () => {
+  const now = new Date(2026, 11, 27, 15).getTime(), p = M.plans(M.model(demo(now)), 0, now + M.DAY);
+  assert.ok(p.trial.n > 0 && p.trial.pending > 0 && p.paths.every(q => q.n > 0 && q.usd > 0));
+  assert.equal(p.paid, p.trial.kept + p.paths.reduce((a, q) => a + q.n, 0));
 });
 
 test('downloads and paid show before Apple’s reports, and pages add up', () => {

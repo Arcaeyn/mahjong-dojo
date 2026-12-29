@@ -109,6 +109,14 @@ button.bubble::before { content: ''; position: absolute; top: 20px; right: 20px;
 .q .meter { height: 8px; border-radius: 4px; background: var(--wash); } .q .meter i { border-radius: 4px; background: var(--c); }
 .wait { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--grid); color: var(--ink2); }
 
+/* Trials and plans */
+.facts { display: flex; flex-wrap: wrap; gap: 8px 48px; margin-bottom: 24px; }
+.facts > div { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; align-items: baseline; gap: 0 12px; } .facts span:first-child { grid-column: 1 / -1; color: var(--ink2); }
+.facts b { font: 600 var(--t-xl)/32px var(--display); letter-spacing: -.03em; } .facts a { color: var(--ink2); } .facts .chip { align-self: center; }
+.leg small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink2); } .leg.none b { color: var(--ink2); }
+.byplan { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--grid); }
+.byplan i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 8px; } .byplan b { font-weight: 600; margin-left: 4px; }
+
 /* The rest */
 .body { display: grid; gap: 16px; padding: 16px 32px 0; }
 .last { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }

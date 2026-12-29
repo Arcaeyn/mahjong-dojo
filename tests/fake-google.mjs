@@ -93,11 +93,23 @@ export function revenueCat({ age = 12, now = Date.now() } = {}) {
   const day = i => (Math.floor(now / 864e5) - i) * 86400, days = Array.from({ length: age }, (_, i) => age - 1 - i);
   const names = ['Trial Conversions', 'Intro Offers', 'Direct Subscriptions', 'Product Changes', 'Resubscriptions'];
   const paid = [[1, 0, 2], [2, 2, 2], [4, 2, 1], [6, 0, 1], [9, 2, 3], [9, 3, 5], [9, 4, 5]]; // [days ago, measure, people]
+  // 10 trials: 3 turned into a payment, 4 ended and 3 are still running. [days ago, started, converted, expired, pending]
+  const trials = [[9, 4, 1, 3, 0], [4, 3, 2, 1, 0], [1, 3, 0, 0, 3]];
+  // Who paid right away, by product. The price test's twin of the yearly plan ends in .d.
+  const direct = { p1: [[2, 1], [9, 1]], p2: [[9, 1]], p3: [[4, 1], [9, 1]], p4: [[2, 1]] };
+  const products = [['p1', 'com.arcaeyn.mahjongdojo.pro.yearly'], ['p2', 'com.arcaeyn.mahjongdojo.pro.yearly.d'], ['p3', 'com.arcaeyn.mahjongdojo.pro.yearly.offer'], ['p4', 'com.arcaeyn.mahjongdojo.pro.weekly'], ['p5', 'com.arcaeyn.mahjongdojo.pro.lifetime']];
   return url => {
     if (/\/projects$/.test(url)) return { body: { items: [{ id: 'proj1' }] } };
     if (/overview/.test(url)) return { body: { metrics: [{ id: 'mrr', value: 31 }, { id: 'active_subscriptions', value: 9 }, { id: 'new_customers', value: 80 * age }] } };
     if (/benchmarks/.test(url)) return { code: 403, body: { message: 'no' } };
     const chart = (measures, values) => ({ body: { measures: measures.map(display_name => ({ display_name })), values } });
+    if (/actives_new\/options/.test(url)) return { body: { filters: [{ id: 'product_duration', options: [{ id: 'P1W', display_name: 'Weekly' }] }, { id: 'product', options: products.map(([id, display_name]) => ({ id, display_name })) }] } };
+    if (/trial_conversion_rate/.test(url)) return chart(['Trial Starts', 'Conversions', 'Expirations', 'Pending', 'Completed Trials', 'Conversion Rate'], days.flatMap(i => { const [, n = 0, a = 0, b = 0, c = 0] = trials.find(t => t[0] === i) || []; return [n, a, b, c, a + b, n ? a / n : 0].map((value, measure) => ({ cohort: day(i), measure, value })); }));
+    const only = JSON.parse(new URL(url).searchParams.get('filters') || 'null')?.[0];
+    if (only && only.name !== 'product') return { code: 400, body: { message: 'Unsupported filter' } };
+    const sold = i => only.values.flatMap(p => direct[p]).filter(([ago]) => ago === i).reduce((a, [, n]) => a + n, 0);
+    if (only && /actives_new/.test(url)) return chart(names, days.flatMap(i => names.map((_, measure) => ({ cohort: day(i), measure, value: measure === 2 ? sold(i) : measure === 3 ? 7 : 0 }))));
+    if (only && /charts\/revenue/.test(url)) return chart(['Revenue'], days.map(i => ({ cohort: day(i), measure: 0, value: sold(i) * 10 })));
     if (/actives_new/.test(url)) return chart(names, days.flatMap(i => names.map((_, measure) => ({ cohort: day(i), measure, value: paid.find(p => p[0] === i && p[1] === measure)?.[2] || 0 }))));
     if (/customers_new/.test(url)) return chart(['New Customers'], days.map(i => ({ cohort: day(i), measure: 0, value: 80 })));
     if (/charts\/revenue/.test(url)) return chart(['Revenue', 'Transactions'], days.flatMap(i => [{ cohort: day(i), measure: 0, value: [1, 2, 4, 6, 9].includes(i) ? (/proceeds/.test(url) ? 24.7 : 30) : 0 }, { cohort: day(i), measure: 1, value: 1 }]));

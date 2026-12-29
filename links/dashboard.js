@@ -2,7 +2,7 @@
 // RevenueCat, all through waitlist/apps-script.gs. metrics.js does the math, viz.js and chart.js draw. Add ?demo for sample numbers.
 import { ENDPOINT } from '../waitlist/config.js';
 import { el, svg, fmt, hourName, midnight, dayColumns, chart } from './chart.js';
-import { pct, usd, flow, moneyFlow, monthMap, heatmap, spark, meter } from './viz.js';
+import { pct, usd, flow, moneyFlow, planFlow, monthMap, heatmap, spark, meter } from './viz.js';
 import { badge } from './logos.js';
 import * as M from './metrics.js';
 
@@ -100,6 +100,7 @@ function render() {
   const ch = channels(), by = M.stepsBy(m, ch.of, from, to), shown = ch.creators ? ofCreators(steps, by) : steps;
   details = k => k === 'money' ? cash.box() : { box: stepBox(shown, +k, ch, by) };
   renderFlow(now, list, shown, from, to);
+  renderPlans(from, to);
   renderPages(list, now);
   renderDays(to);
   renderHeat(from, to);
@@ -107,8 +108,8 @@ function render() {
 }
 
 function renderNote() {
-  const late = m.apple.on && !m.store.length, old = m.rc.on && m.script < 3;
-  const text = m.apple.error || m.rc.error || (old ? 'Update the Google Sheet’s script to count everyone who paid.' : late ? 'Apple’s first reports take 1 to 2 days. Until then, numbers for each page are estimates.'
+  const late = m.apple.on && !m.store.length, old = m.rc.on && m.script < 5;
+  const text = m.apple.error || m.rc.error || (old ? 'Update the Google Sheet’s script to see free trials and plans.' : late ? 'Apple’s first reports take 1 to 2 days. Until then, numbers for each page are estimates.'
     : !m.rc.on ? 'Connect RevenueCat to see downloads and revenue.' : !m.apple.on ? 'Connect Apple to see which page each download came from.' : '');
   $('note').hidden = !text || DEMO;
   const sample = el('a', { class: 'quiet', href: '?demo' }, 'See a sample');
@@ -268,6 +269,31 @@ function reopen() { const b = open !== null && document.querySelector(`[data-ope
 document.addEventListener('click', e => { if (open !== null && !e.target.closest('.pop, [data-open]')) closePop(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && open !== null) { const b = opener(); closePop(); b?.focus(); } });
 
+const PATHS = { yearly: ['Yearly, full price', 'Full price', 'var(--s3)'], offer: ['Yearly, 50% off', '50% off', 'var(--s4)'], weekly: ['Weekly', 'Weekly', 'var(--s5)'], rest: ['Another plan', 'Other', 'var(--s0)'], direct: ['Paid right away', 'Paid now', 'var(--s3)'] };
+/** From a download to a payment: who took the free trial, who paid right away and for which plan, and what became of the trials. */
+function renderPlans(from, to) {
+  const p = M.plans(m, from, to), box = $('plans'), t = p?.trial, share = n => n > 0 ? pct(n / p.picked) : '';
+  box.replaceChildren(card('Trials and plans', ...(view.page ? [el('span', { class: 'dim' }, 'All pages')] : [])));
+  if (!p) { box.append(el('div', { class: 'empty' }, m.rc.on ? 'Update the Google Sheet’s script to see this. ' : 'Connect RevenueCat to see this. ', connectButton(m.rc.on ? 'Update' : 'Connect'))); return; }
+  if (!p.picked) { box.append(empty('Nobody has started a trial or a plan in these dates')); return; }
+  const fact = (name, v, title, ...more) => el('div', { title }, el('span', {}, name), el('b', {}, v), ...more);
+  box.append(el('div', { class: 'facts' },
+    fact('Download → trial or plan', p.dl ? pct(Math.min(1, p.picked / p.dl)) : '–', `${fmt(p.picked)} of ${fmt(p.dl)} downloads`),
+    ...(t ? [fact('Took the free trial', share(t.n) || '0%', `${fmt(t.n)} of ${fmt(p.picked)} who picked something`),
+      fact('Trial → paid', pct(t.rate), t.done ? `${fmt(t.kept)} of ${fmt(t.done)} finished trials. Trials still running aren’t counted yet.` : 'No trial has finished yet',
+        el('a', { href: M.TRIAL_BENCH.source, target: '_blank', rel: 'noopener', title: M.TRIAL_BENCH.who }, `Typical ${pct(M.TRIAL_BENCH.bench)}`), ...(STATE[t.state] ? [el('span', { class: 'chip ' + t.state }, STATE[t.state])] : []))] : [])));
+  planFlow(box, {
+    start: { name: 'Picked a plan', short: 'Picked', text: fmt(p.picked), title: 'Started the free trial or paid' },
+    paths: [...p.paths.map(q => ({ id: q.id, name: PATHS[q.id][0], short: PATHS[q.id][1], color: PATHS[q.id][2], text: fmt(q.n), share: share(q.n), title: 'Paid right away, without a trial', parts: [{ to: 'paid', n: q.n }] })),
+      ...(t ? [{ id: 'trial', name: 'Free trial', color: 'var(--s1)', text: fmt(t.n), share: share(t.n), title: '3 days free, then the yearly plan', parts: [{ to: 'paid', n: t.kept }, { to: 'pending', n: t.pending, faint: true }, { to: 'ended', n: t.ended, color: 'var(--s0)' }] }] : [])],
+    ends: [{ id: 'paid', name: 'Paid', text: fmt(p.paid), share: share(p.paid), title: 'Of the people who picked a plan in these dates. The Paid number above counts payments made in these dates, so it can differ by a few days of trials.' },
+      ...(t ? [{ id: 'pending', name: 'Still in trial', short: 'In trial', text: fmt(t.pending), share: share(t.pending) }, { id: 'ended', name: 'Trial ended, didn’t pay', short: 'Didn’t pay', text: fmt(t.ended), share: share(t.ended) }] : [])],
+  });
+  const money = p.paths.filter(q => q.usd !== null), sum = money.reduce((a, q) => a + Math.max(0, q.usd), 0);
+  if (sum > 0) box.append(el('div', { class: 'byplan', title: 'After Apple’s fee, renewals included' }, el('span', { class: 'dim' }, 'Revenue by plan'),
+    ...money.map(q => el('span', {}, el('i', { style: `background:${PATHS[q.id][2]}` }), q.id === 'yearly' ? 'Yearly, with trials' : PATHS[q.id][0], ' ', el('b', {}, usd(q.usd))))));
+}
+
 const COLUMNS = [['visits', 'Visits'], ['clicks', 'Clicks'], ['dl', 'Downloads'], ['paid', 'Paid'], ['rate', 'Paid rate'], ['usd', 'Revenue'], ['cut', 'Creator’s half'], ['keep', 'You keep']];
 function renderPages(list, now) {
   const rate = p => p.dl && p.paid !== null && p.page !== M.UNNAMED && M.isSure(p, 'paid') && M.isSure(p, 'dl') ? p.paid / p.dl : null, value = (p, k) => k === 'rate' ? rate(p) : p[k];
@@ -354,7 +380,7 @@ const b = text => el('b', {}, text), a = (text, href) => el('a', { href, target:
 function fillConnect() {
   const body = $('connect-body');
   const update = [];
-  if (m.script < 4) {
+  if (m.script < 5) {
     const copy = el('button', { class: 'go', type: 'button' }, 'Copy the script');
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(await (await fetch('waitlist/apps-script.gs', { cache: 'no-cache' })).text()); copy.textContent = 'Copied'; } catch { copy.textContent = 'Couldn’t copy. Try again.'; }
